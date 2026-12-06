@@ -73,7 +73,7 @@ export function buildScene(data, bin, course, renderer) {
   // ---------- anneau lointain et anneau moyen
   const regular = (g, H, step, lcFn, chunk) => {
     const nxg = g.n || g.w, nyg = g.n || g.h, P = new Float32Array(nxg * nyg * 3), K = new Float32Array(nxg * nyg * 3);
-    const y0 = g.n ? g.y0 + (g.n - 1) * step : g.y0;
+    const y0 = g.y0; // bord nord (ligne 0 au nord) pour les deux grilles
     for (let j = 0; j < nyg; j++) for (let i = 0; i < nxg; i++) {
       const k = j * nxg + i, x = g.x0 + i * step, y = y0 - j * step, h = H[k];
       const hx = H[j * nxg + Math.min(nxg - 1, i + 1)] - H[j * nxg + Math.max(0, i - 1)], hy = H[Math.min(nyg - 1, j + 1) * nxg + i] - H[Math.max(0, j - 1) * nxg + i];
@@ -85,8 +85,23 @@ export function buildScene(data, bin, course, renderer) {
   };
   const ground = new THREE.Group(); scene.add(ground);
   const matFar = terrainMaterial(false), matNear = terrainMaterial(true);
+  // ---------- Pic du Midi d'Ossau : relief fin (40 m) raccordé à l'anneau lointain
+  if (data.picG) { const g = data.pic, N = g.n, G = data.picG, F = data.far, FN = F.n;
+    const farH = (x, y) => { const fi = (x - F.x0) / F.step, fj = (F.y0 - y) / F.step; const i0 = Math.max(0, Math.min(FN - 2, Math.floor(fi))), j0 = Math.max(0, Math.min(FN - 2, Math.floor(fj))), a = fi - i0, b = fj - j0;
+      return (far[j0 * FN + i0] * (1 - a) + far[j0 * FN + i0 + 1] * a) * (1 - b) + (far[(j0 + 1) * FN + i0] * (1 - a) + far[(j0 + 1) * FN + i0 + 1] * a) * b; };
+    const ext = (N - 1) * g.step, band = 900, P = new Float32Array(N * N * 3), K = new Float32Array(N * N * 3), Hh = new Float32Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = g.x0 + i * g.step, y = g.y0 - j * g.step, e = Math.min(i, j, N - 1 - i, N - 1 - j) * g.step, w = Math.min(1, e / band), ws = w * w * (3 - 2 * w);
+      Hh[j * N + i] = farH(x, y) * (1 - ws) + G[j * N + i] * ws; }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, x = g.x0 + i * g.step, y = g.y0 - j * g.step, h = Hh[k];
+      const hx = Hh[j * N + Math.min(N - 1, i + 1)] - Hh[j * N + Math.max(0, i - 1)], hy = Hh[Math.min(N - 1, j + 1) * N + i] - Hh[Math.max(0, j - 1) * N + i];
+      groundColor(tmp, 0, h, Math.hypot(hx, hy) / (2 * g.step), R()); P[k * 3] = x; P[k * 3 + 1] = h + .5; P[k * 3 + 2] = -y; K[k * 3] = tmp.r; K[k * 3 + 1] = tmp.g; K[k * 3 + 2] = tmp.b; }
+    gridChunks(N, N, P, K, 50, null, matFar, ground);
+    // l'anneau lointain s'enfonce sous le relief fin, hors de la bande de raccord
+    for (let j = 0; j < FN; j++) for (let i = 0; i < FN; i++) { const x = F.x0 + i * F.step, y = F.y0 - j * F.step;
+      if (x > g.x0 + band && x < g.x0 + ext - band && y < g.y0 - band && y > g.y0 - ext + band) far[j * FN + i] -= 80; }
+  }
   { const f = regular(data.far, far, data.far.step, () => 0); const m = data.mid;
-    gridChunks(f.nxg, f.nyg, f.P, f.K, 40, (i, j) => { const x = data.far.x0 + i * data.far.step, y = data.far.y0 + (data.far.n - 1 - j) * data.far.step; return x > m.x0 + 900 && x < m.x0 + (m.w - 1) * m.step - 900 && y < m.y0 - 900 && y > m.y0 - (m.h - 1) * m.step + 900; }, matFar, ground); }
+    gridChunks(f.nxg, f.nyg, f.P, f.K, 40, (i, j) => { const x = data.far.x0 + i * data.far.step, y = data.far.y0 - j * data.far.step; return x > m.x0 + 900 && x < m.x0 + (m.w - 1) * m.step - 900 && y < m.y0 - 900 && y > m.y0 - (m.h - 1) * m.step + 900; }, matFar, ground); }
   { const f = regular(data.mid, mid, data.mid.step, lcmAt); gridChunks(f.nxg, f.nyg, f.P, f.K, 48, null, matFar, ground); }
 
   // ---------- anneau proche (couloir autour de la route)
@@ -365,7 +380,7 @@ export function buildScene(data, bin, course, renderer) {
   const sky = new Sky(); sky.scale.setScalar(60000); scene.add(sky);
   const sun = SUN.clone();
   const su = sky.material.uniforms; su.turbidity.value = 6.5; su.rayleigh.value = 1.5; su.mieCoefficient.value = .007; su.mieDirectionalG.value = .80; su.sunPosition.value.copy(sun);
-  scene.fog = new THREE.FogExp2(srgb(.80, .79, .76), 0.000040);
+  scene.fog = new THREE.FogExp2(srgb(.80, .79, .76), 0.000026);
   const hemi = new THREE.HemisphereLight(srgb(.80, .83, .90), srgb(.45, .38, .26), 2.1); scene.add(hemi);
   const dir = new THREE.DirectionalLight(srgb(1, .84, .62), 3.6); dir.position.copy(sun).multiplyScalar(1000); scene.add(dir); scene.add(dir.target);
 

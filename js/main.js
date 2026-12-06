@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { makeCourse } from './course.js?v=9';
-import { buildScene } from './scene.js?v=9';
-import { Trainer, HeartRate } from './devices.js?v=9';
-import { buildFit } from './fitwriter.js?v=9';
+import { makeCourse } from './course.js?v=10';
+import { buildScene } from './scene.js?v=10';
+import { Trainer, HeartRate } from './devices.js?v=10';
+import { buildFit } from './fitwriter.js?v=10';
 
 const $ = id => document.getElementById(id);
 const fr = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -22,11 +22,12 @@ async function fetchProgress(url, onP) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onP(got, len); }
   const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
 }
-const data = await (await fetch('./data/route.json?v=9')).json();
-const bin = await fetchProgress('./data/terrain.bin?v=9', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
+const data = await (await fetch('./data/route.json?v=10')).json();
+const bin = await fetchProgress('./data/terrain.bin?v=10', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
 $('lt').textContent = 'Construction de la vallée…';
 await new Promise(r => setTimeout(r, 30));
 
+try { const pj = await (await fetch('./data/pic.json?v=10')).json(); const pb = await (await fetch('./data/pic.bin?v=10')).arrayBuffer(); data.pic = pj; data.picG = new Float32Array(pb); } catch (e) { console.warn('relief du Pic non chargé', e); }
 const course = makeCourse(data);
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -269,4 +270,4 @@ resize();
 $('load').remove();
 $('ovStart').hidden = false; toolState();
 requestAnimationFrame(frame);
-window.__sim = { st, course, camera, renderer, cam, makeFit };
+window.__sim = { st, course, camera, renderer, cam, makeFit, scene, THREE };
