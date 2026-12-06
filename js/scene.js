@@ -137,7 +137,7 @@ export function buildScene(data, bin, course, renderer) {
       base*=0.86+0.28*big;
       base=mix(base,base*vec3(1.05,1.0,.92),smoothstep(.5,.75,fbm(vec2(v*.03,u*.1)+11.)));
       float rep=smoothstep(.70,.74,vn(vec2(floor(v/2.5)*0.37,floor((u+3.)/1.2)*0.53))+0.25*(vn(vec2(v*.05,u*.2))-.5));
-      if(!green) base=mix(base,vec3(.24,.24,.25)*(0.9+0.2*vn(vec2(v*.4,u))),rep*(0.7+0.3*h21(vec2(floor(v/2.5),floor(u)))));
+      if(!green) base=mix(base,base*vec3(.80,.80,.82)*(0.9+0.2*vn(vec2(v*.4,u))),rep*(0.5+0.4*h21(vec2(floor(v/2.5),floor(u)))));
       if(!green){float tr=0.;for(int k=-1;k<=1;k+=2){float lc=float(k)*1.4;tr+=exp(-pow((u-lc-0.6)/0.25,2.))+exp(-pow((u-lc+0.6)/0.25,2.));}
         base*=1.+0.07*tr*(0.6+0.8*fbm(vec2(v*.08,u)));}
       float grain=(fbm(vec2(v,u)*6.)-.5)*(green?0.18:0.28);

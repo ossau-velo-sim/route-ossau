@@ -37,7 +37,7 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 70000);
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1280 / w)); // rendu interne d'environ 1280 px de large, comme sur la tablette
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); drawProfile();
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 82 : 62; camera.updateProjectionMatrix(); drawProfile();
 }
 addEventListener('resize', resize);
 
@@ -211,7 +211,7 @@ const cam = { yaw: null, roll: 0, pitch: 0 };
 function updateCamera(dt) {
   const p = course.at(st.d), a = course.at(st.d + 6), b = course.at(st.d + 22);
   const eye = new THREE.Vector3(p.x, p.h + 1.55, -p.y);
-  const yawT = Math.atan2(-(b.y - p.y), b.x - p.x);
+  const yawT = Math.atan2(-(b.x - p.x), b.y - p.y); // rotation autour de la verticale : la caméra regarde vers -Z
   if (cam.yaw == null) cam.yaw = yawT;
   let dy = yawT - cam.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); cam.yaw += dy * Math.min(1, dt * 4);
   const dist = Math.hypot(b.x - p.x, b.y - p.y) || 1, pitchT = Math.atan2((b.h + 1.3) - (p.h + 1.55), dist);
@@ -222,7 +222,7 @@ function updateCamera(dt) {
   const lean = Math.atan(st.v * st.v * kappa / g0) * 0.35 * (cfg.tilt / 100);
   cam.roll += (Math.max(-.12, Math.min(.12, lean)) - cam.roll) * Math.min(1, dt * 2);
   camera.position.copy(eye);
-  camera.quaternion.setFromEuler(new THREE.Euler(cam.pitch, cam.yaw - Math.PI / 2, cam.roll, 'YXZ'));
+  camera.quaternion.setFromEuler(new THREE.Euler(cam.pitch, cam.yaw, cam.roll, 'YXZ'));
   world.updateVisibility(Math.min(course.L, p.s), p.phase === 2 ? -1 : 1);
 }
 
