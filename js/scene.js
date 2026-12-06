@@ -277,11 +277,12 @@ export function buildScene(data, bin, course, renderer) {
       const fall = ao < 260 ? 1 : Math.max(0.08, 1 - (ao - 260) / 600);
       if (r() > fall) continue;
       const p = nearAt(s, o); const lc = lcAt(p.x, p.y);
-      let dens = lc === 1 ? 1 : lc === 2 ? .25 : lc === 4 ? .02 : lc === 9 ? .06 : .035;
+      const floor = p.h - course.H[ia] < 35; // fond de vallée : ouvert
+      let dens = lc === 1 ? (floor ? (ao < 150 ? .07 : .18) : (ao < 150 ? .5 : 1)) : lc === 2 ? (floor ? .05 : .12) : lc === 4 ? .02 : lc === 9 ? .03 : .012;
       if (green && ao < 40) dens *= .15;
       if (r() > dens) continue;
       if (lc !== 1 && ao < 60 && nearRiver(p.x, p.y)) continue;
-      const h = p.h; let scale = .75 + r() * .5;
+      const h = p.h; let scale = (.75 + r() * .5) * (ao < 60 ? .72 : ao < 150 ? .86 : 1);
       if (lc === 2 || (lc !== 1 && r() < .35)) { push(7, p, .8 + r() * .8); continue; }
       if (lc === 9) { push(r() < .5 ? 0 : 2, p, .45 + r() * .2); continue; }
       const conif = h < 650 ? .05 : h < 900 ? .3 : h < 1300 ? .55 : .9;
@@ -289,9 +290,9 @@ export function buildScene(data, bin, course, renderer) {
       else push(h > 800 ? 3 : [0, 1, 2, 3][Math.floor(r() * 4)], p, scale);
     }
     for (let s = s0; s < s1; s += 100) for (const side of [-1, 1]) {
-      const sc = Math.max(0, Math.min(course.L, s)); const [ia] = course.idx(sc); if (r() > (course.surf[ia] ? .08 : .3)) continue;
+      const sc = Math.max(0, Math.min(course.L, s)); const [ia] = course.idx(sc); if (r() > (course.surf[ia] ? .05 : .14)) continue;
       const len = 30 + r() * 70, off = (course.halfW(ia) + 5 + r() * 3) * side;
-      for (let t = 0; t < len; t += 1.8 + r() * 1.4) { const p = nearAt(s + t, off + (r() - .5)); if (r() < .1) push(r() < .5 ? 0 : 2, p, .6 + r() * .3); else push(7, p, .6 + r() * .5); }
+      for (let t = 0; t < len; t += 1.8 + r() * 1.4) { const p = nearAt(s + t, off + (r() - .5)); if (r() < .05) push(r() < .5 ? 0 : 2, p, .55 + r() * .25); else push(7, p, .5 + r() * .4); }
     }
     const m4 = new THREE.Matrix4(), qn = new THREE.Quaternion(), e = new THREE.Euler(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), cc = new THREE.Color();
     lists.forEach((L, t) => { const cnt = L.length / 8; if (!cnt) return; const im = new THREE.InstancedMesh(GEO[t], treeMat, cnt);

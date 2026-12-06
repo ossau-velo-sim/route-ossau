@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { makeCourse } from './course.js?v=3';
-import { buildScene } from './scene.js?v=3';
-import { Trainer, HeartRate } from './devices.js?v=3';
-import { buildFit } from './fitwriter.js?v=3';
+import { makeCourse } from './course.js?v=4';
+import { buildScene } from './scene.js?v=4';
+import { Trainer, HeartRate } from './devices.js?v=4';
+import { buildFit } from './fitwriter.js?v=4';
 
 const $ = id => document.getElementById(id);
 const fr = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -22,8 +22,8 @@ async function fetchProgress(url, onP) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onP(got, len); }
   const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
 }
-const data = await (await fetch('./data/route.json?v=3')).json();
-const bin = await fetchProgress('./data/terrain.bin?v=3', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
+const data = await (await fetch('./data/route.json?v=4')).json();
+const bin = await fetchProgress('./data/terrain.bin?v=4', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
 $('lt').textContent = 'Construction de la vallée…';
 await new Promise(r => setTimeout(r, 30));
 
@@ -176,34 +176,39 @@ function hud(now) {
   setB('cad', st.cad != null && now - st.lastPw < 4000 ? String(Math.round(st.cad)) : '–', 'tr/min');
   setB('gr', sg(p.grade), '%');
   setB('dist', fr(st.d / 1000, 2), 'km'); $('rem').textContent = 'reste ' + fr(Math.max(0, course.total - st.d) / 1000, 2) + ' km';
-  $('time').textContent = fmtT(st.elapsed);
+  $('time').textContent = fmtT(st.elapsed); $('time').title = '';
   $('avgp').textContent = st.nP ? Math.round(st.sumP / st.nP) + ' W' : '–';
   $('wkg').textContent = fr(P3 / cfg.kgR, 2);
-  const pc = st.hrSec ? st.hrHi / st.hrSec * 100 : null; $('p142').textContent = pc == null ? '–' : fr(pc, 0) + ' %'; $('p142').className = pc == null ? '' : pc >= 20 ? 'over' : pc >= 16 ? 'warn' : '';
-  $('kj').textContent = Math.round(st.work / 1000) + ' kJ';
-  let ga = 0, k = 0; for (let x = 200; x <= 500; x += 25) { ga += course.at(st.d + x).grade; k++; } $('next').textContent = sg(ga / k) + ' %';
   $('spd').textContent = fr(st.v * 3.6, 1) + ' km/h';
-  $('alt').textContent = Math.round(p.h) + ' m'; $('dp').textContent = Math.round(st.dplus) + ' m';
-  const d = new Date(); $('clock').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+  $('vavg').textContent = st.elapsed > 5 ? fr(st.d / st.elapsed * 3.6, 1) + ' km/h' : '–';
+  $('dp').textContent = Math.round(st.dplus) + ' m';
   drawMarker();
 }
-// mini-profil de tout le parcours (aller, demi-tour, retour)
-const mp = $('mp'); let mpBase = null;
-function drawProfile() {
-  const w = mp.clientWidth, h = mp.clientHeight, dpr = Math.min(2, devicePixelRatio); mp.width = w * dpr; mp.height = h * dpr;
-  const c = mp.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
-  const N = 300, pts = []; let lo = 1e9, hi = -1e9; for (let i = 0; i <= N; i++) { const z = course.at(course.total * i / N).h; pts.push(z); lo = Math.min(lo, z); hi = Math.max(hi, z); }
-  const Y = z => h - 3 - (z - lo) / (hi - lo) * (h - 8);
-  c.beginPath(); c.moveTo(0, h); pts.forEach((z, i) => c.lineTo(i / N * w, Y(z))); c.lineTo(w, h); c.closePath(); c.fillStyle = 'rgba(159,176,170,.28)'; c.fill();
-  c.beginPath(); pts.forEach((z, i) => i ? c.lineTo(i / N * w, Y(z)) : c.moveTo(0, Y(z))); c.strokeStyle = 'rgba(238,242,238,.7)'; c.lineWidth = 1.2; c.stroke();
-  const xm = (course.L + course.Lr / 2) / course.total * w; c.strokeStyle = 'rgba(238,242,238,.35)'; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(xm, 0); c.lineTo(xm, h); c.stroke(); c.setLineDash([]);
-  mpBase = { img: c.getImageData(0, 0, mp.width, mp.height), Y, w, h, dpr };
-}
+// mini-profil : parcours entier, ou zoom sur 2 km ou 1 km (un quart derrière, trois quarts devant)
+const mp = $('mp'); let mpMode = +(localStorage.getItem('ossau-mp') || 0) || 0; const MPW = [0, 2000, 1000];
+const mpNames = ['parcours entier', '2 km', '1 km'];
+$('mpBox').onclick = () => { mpMode = (mpMode + 1) % 3; try { localStorage.setItem('ossau-mp', mpMode); } catch (e) {} drawMarker(); };
+const gcol = g => g <= -2 ? '#6fb0e0' : g < 2 ? '#b8c9bd' : g < 4 ? '#f2c14e' : g < 6 ? '#f28c3c' : '#e5484d';
+function drawProfile() { const dpr = Math.min(2, devicePixelRatio); mp.width = mp.clientWidth * dpr; mp.height = mp.clientHeight * dpr; drawMarker(); }
 function drawMarker() {
-  if (!mpBase) return; const c = mp.getContext('2d'); c.putImageData(mpBase.img, 0, 0);
-  const x = st.d / course.total * mpBase.w, y = mpBase.Y(course.at(st.d).h);
-  c.fillStyle = 'rgba(95,196,143,.25)'; c.fillRect(0, 0, x, mpBase.h);
+  const c = mp.getContext('2d'), dpr = Math.min(2, devicePixelRatio), w = mp.width / dpr, h = mp.height / dpr; if (!w) return;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+  const W = MPW[mpMode], a = W ? st.d - W / 4 : 0, b = W ? st.d + W * 3 / 4 : course.total, N = 160;
+  const pts = []; let lo = 1e9, hi = -1e9;
+  for (let i = 0; i <= N; i++) { const d = a + (b - a) * i / N; const z = d < 0 || d > course.total ? null : course.at(d).h; pts.push(z); if (z != null) { lo = Math.min(lo, z); hi = Math.max(hi, z); } }
+  if (W) { const m = (lo + hi) / 2, half = Math.max(8, (hi - lo) / 2); lo = m - half; hi = m + half; }
+  const X = d => (d - a) / (b - a) * w, Y = z => h - 4 - (z - lo) / ((hi - lo) || 1) * (h - 18);
+  for (let i = 0; i < N; i++) { if (pts[i] == null || pts[i + 1] == null) continue; const d0 = a + (b - a) * i / N, d1 = a + (b - a) * (i + 1) / N;
+    c.beginPath(); c.moveTo(X(d0), h); c.lineTo(X(d0), Y(pts[i])); c.lineTo(X(d1), Y(pts[i + 1])); c.lineTo(X(d1), h); c.closePath();
+    c.fillStyle = W ? gcol(course.at((d0 + d1) / 2).grade) : (d1 <= st.d ? 'rgba(95,196,143,.55)' : 'rgba(220,230,225,.35)'); c.globalAlpha = W ? (d1 <= st.d ? .45 : .85) : 1; c.fill(); }
+  c.globalAlpha = 1; c.beginPath(); let first = true; pts.forEach((z, i) => { if (z == null) return; const x = X(a + (b - a) * i / N); if (first) { c.moveTo(x, Y(z)); first = false; } else c.lineTo(x, Y(z)); }); c.strokeStyle = '#fff'; c.lineWidth = 1.3; c.stroke();
+  if (!W) { const xm = X(course.L + course.Lr / 2); c.strokeStyle = 'rgba(255,255,255,.5)'; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(xm, 0); c.lineTo(xm, h); c.stroke(); c.setLineDash([]); }
+  else { c.font = '600 11px Inter,system-ui,sans-serif'; c.fillStyle = '#fff'; c.textAlign = 'center';
+    let lastX = -99; for (let d = Math.ceil(a / 100) * 100; d < b; d += 100) { if (d < 0 || d + 100 > course.total) continue; const g = (course.at(d + 100).h - course.at(d).h) / 100 * 100 * (d >= course.L + course.Lr ? 1 : 1);
+      const gg = course.at(d + 50).grade; if (Math.abs(gg) >= 3 && X(d + 50) - lastX > 34) { c.fillText((gg > 0 ? '+' : '−') + Math.abs(gg).toFixed(0) + '%', X(d + 50), 11); lastX = X(d + 50); } } }
+  const x = X(st.d), y = Y(course.at(st.d).h);
   c.beginPath(); c.arc(x, y, 4.5, 0, 7); c.fillStyle = '#5fc48f'; c.fill(); c.strokeStyle = '#11181a'; c.lineWidth = 2; c.stroke();
+  $('mpL').textContent = mpNames[mpMode] + ' · toucher pour changer';
 }
 
 // ---------- caméra à hauteur de cycliste
