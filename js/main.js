@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { makeCourse } from './course.js?v=11';
-import { buildScene } from './scene.js?v=11';
-import { Trainer, HeartRate } from './devices.js?v=11';
-import { buildFit } from './fitwriter.js?v=11';
+import { makeCourse } from './course.js?v=12';
+import { buildScene } from './scene.js?v=12';
+import { Trainer, HeartRate } from './devices.js?v=12';
+import { buildFit } from './fitwriter.js?v=12';
 
 const $ = id => document.getElementById(id);
 const fr = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -22,15 +22,15 @@ async function fetchProgress(url, onP) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onP(got, len); }
   const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
 }
-const data = await (await fetch('./data/route.json?v=11')).json();
-const bin = await fetchProgress('./data/terrain.bin?v=11', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
+const data = await (await fetch('./data/route.json?v=12')).json();
+const bin = await fetchProgress('./data/terrain.bin?v=12', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
 $('lt').textContent = 'Construction de la vallée…';
 await new Promise(r => setTimeout(r, 30));
 
-try { const pj = await (await fetch('./data/pic.json?v=11')).json(); const pb = await (await fetch('./data/pic.bin?v=11')).arrayBuffer(); data.pic = pj; data.picG = new Float32Array(pb); } catch (e) { console.warn('relief du Pic non chargé', e); }
+try { const pj = await (await fetch('./data/pic.json?v=12')).json(); const pb = await (await fetch('./data/pic.bin?v=12')).arrayBuffer(); data.pic = pj; data.picG = new Float32Array(pb); } catch (e) { console.warn('relief du Pic non chargé', e); }
 try {
   const img = u => new Promise((ok, ko) => { const im = new Image(); im.onload = () => ok(im); im.onerror = ko; im.src = u; });
-  const [rel, rb, si, ni] = await Promise.all([fetch('./data/rel.json?v=11').then(r => r.json()), fetch('./data/ring.bin?v=11').then(r => r.arrayBuffer()), img('./data/sat.jpg?v=11'), img('./data/nrm.jpg?v=11')]);
+  const [rel, rb, si, ni] = await Promise.all([fetch('./data/rel.json?v=12').then(r => r.json()), fetch('./data/ring.bin?v=12').then(r => r.arrayBuffer()), img('./data/sat.jpg?v=12'), img('./data/nrm.jpg?v=12')]);
   const u = new Uint16Array(rb), g = new Float32Array(u.length); for (let i = 0; i < u.length; i++) g[i] = u[i] * rel.ring.scale;
   data.rel = rel; data.ringG = g; data.satImg = si; data.nrmImg = ni;
 } catch (e) { console.warn('relief et image satellite non chargés', e); }
@@ -105,19 +105,19 @@ $('bdev').onclick = () => { $('ovStart').hidden = false; };
 // boutons selon l'état : « Démarrer » avant la séance, « Pause » et « Terminer » pendant
 function toolState() { const r = !!st.running; $('bgo').hidden = r; $('bpause').hidden = !r; $('bend').hidden = !r; $('go').textContent = r ? 'Continuer la séance' : 'Démarrer la séance'; if (r) $('go').onclick = () => { $('ovStart').hidden = true; }; else $('go').onclick = startRide; }
 $('bend').onclick = () => { if (st.running) finish(false); else $('ovStart').hidden = false; };
-$('bpause').onclick = () => { if (!st.running) return; st.paused = !st.paused; $('bpause').textContent = st.paused ? 'Reprendre' : 'Pause'; $('dR').className = st.paused ? 'dot' : 'dot rec'; msg(st.paused ? 'Séance en pause' : 'C\'est reparti', 2000); if (st.paused && trainer.cp) { st.gradeSent = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); } };
+$('bpause').onclick = () => { if (!st.running) return; st.paused = !st.paused; $('bpause').textContent = st.paused ? 'Reprendre' : 'Pause'; $('dR').className = st.paused ? 'dot' : 'dot rec'; msg(st.paused ? 'Séance en pause' : 'C\'est reparti', 2000); if (st.paused && trainer.cp) { st.gradeSent = 0; lastSim.t = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); } };
 function stats() {
   return [['Distance', fr((st.d + st.dx) / 1000, 2) + ' km'], ['Durée', fmtT(st.elapsed)], ['Puissance moyenne', st.nP ? Math.round(st.sumP / st.nP) + ' W' : '–'], ['FC moyenne', st.nHr ? Math.round(st.sumHr / st.nHr) + ' bpm' : '–'], ['Énergie', Math.round(st.work / 1000) + ' kJ'], ['Temps au-dessus de ' + cfg.thr, st.hrSec ? fr(st.hrHi / st.hrSec * 100, 0) + ' %' : '–'], ['D+', Math.round(st.dplus) + ' m']]
     .map(([a, b]) => '<div><span class="st">' + a + '</span><b>' + b + '</b></div>').join('');
 }
 function arrive() {
   if (st.arrived) return; st.arrived = true; st.lapT2 = Date.now(); st.v = Math.min(st.v, 8);
-  if (trainer.cp) { st.gradeSent = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); }
+  if (trainer.cp) { st.gradeSent = 0; lastSim.t = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); }
   $('arrSum').innerHTML = stats(); $('ovArr').hidden = false;
 }
 function finish(done) {
   st.running = false; st.paused = false; st.finished = true; $('dR').className = 'dot'; $('bpause').textContent = 'Pause'; toolState();
-  if (trainer.cp) { st.gradeSent = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); }
+  if (trainer.cp) { st.gradeSent = 0; lastSim.t = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); }
   $('endT').textContent = st.arrived ? 'Séance terminée, bravo' : 'Séance arrêtée';
   $('sum').innerHTML = stats();
   $('resume').hidden = false; $('ovArr').hidden = true; $('ovEnd').hidden = false; $('dlS').textContent = '';
@@ -169,14 +169,18 @@ function physics(dt, P) {
 }
 
 // ---------- envoi de la pente au Justo 2, une fois par seconde, sans à-coup
-let sendBusy = false;
+let sendBusy = false, lastSim = { g: null, c: null, t: 0 };
 setInterval(async () => {
   if (!st.running || st.paused || !trainer.cp || sendBusy) return;
   const p = course.at(st.d + st.v * 1.0);
   const target = st.arrived || p.phase === 1 || (st.d > course.L - 5 && st.d < course.L + course.Lr + 5) ? 0 : p.grade;
   const step = Math.max(-1, Math.min(1, target - st.gradeSent));
-  st.gradeSent = Math.round((st.gradeSent + step) * 100) / 100;
-  sendBusy = true; await trainer.setSim(st.gradeSent, crrOf(p), 0.5 * rho * cfg.cda); sendBusy = false;
+  st.gradeSent = Math.round((st.gradeSent + step) * 10) / 10;
+  // n'envoyer que si la consigne change (paliers), avec un rappel toutes les 15 s
+  const crr = crrOf(p), now = Date.now();
+  if (st.gradeSent === lastSim.g && crr === lastSim.c && now - lastSim.t < 15000) return;
+  lastSim = { g: st.gradeSent, c: crr, t: now };
+  sendBusy = true; await trainer.setSim(st.gradeSent, crr, 0.5 * rho * cfg.cda); sendBusy = false;
 }, 1000);
 
 // ---------- enregistrement, une ligne par seconde
