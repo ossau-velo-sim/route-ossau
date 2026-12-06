@@ -71,24 +71,32 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 $('go').onclick = () => {
   st.demoW = Math.max(0, parseFloat($('demoW').value) || 0);
   if (!trainer.cp && !st.demoW) { $('bt').textContent = 'Connectez le Justo 2, ou indiquez une puissance de démonstration.'; return; }
-  Object.assign(st, { running: true, paused: false, finished: false, d: 0, v: 0, t0: Date.now(), elapsed: 0, recs: [], lapT: null, work: 0, hrSec: 0, hrHi: 0, dplus: 0, dminus: 0, lastH: null, sumP: 0, nP: 0, maxP: 0, sumHr: 0, nHr: 0, maxHr: 0, sumCad: 0, nCad: 0, gradeSent: course.at(0).grade });
+  Object.assign(st, { running: true, paused: false, finished: false, arrived: false, dx: 0, lapT2: null, d: 0, v: 0, t0: Date.now(), elapsed: 0, recs: [], lapT: null, work: 0, hrSec: 0, hrHi: 0, dplus: 0, dminus: 0, lastH: null, sumP: 0, nP: 0, maxP: 0, sumHr: 0, nHr: 0, maxHr: 0, sumCad: 0, nCad: 0, gradeSent: course.at(0).grade });
   $('ovStart').hidden = true; $('dR').className = 'dot rec'; keepAwake();
   try { localStorage.removeItem('ossau-run'); } catch (e) {}
 };
 $('bend').onclick = () => { if (st.running) finish(false); else $('ovStart').hidden = false; };
 $('bpause').onclick = () => { if (!st.running) return; st.paused = !st.paused; $('bpause').textContent = st.paused ? 'Reprendre' : 'Pause'; $('dR').className = st.paused ? 'dot' : 'dot rec'; msg(st.paused ? 'Séance en pause' : 'C\'est reparti', 2000); if (st.paused && trainer.cp) { st.gradeSent = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); } };
+function stats() {
+  return [['Distance', fr((st.d + st.dx) / 1000, 2) + ' km'], ['Durée', fmtT(st.elapsed)], ['Puissance moyenne', st.nP ? Math.round(st.sumP / st.nP) + ' W' : '–'], ['FC moyenne', st.nHr ? Math.round(st.sumHr / st.nHr) + ' bpm' : '–'], ['Énergie', Math.round(st.work / 1000) + ' kJ'], ['Temps au-dessus de ' + cfg.thr, st.hrSec ? fr(st.hrHi / st.hrSec * 100, 0) + ' %' : '–'], ['D+', Math.round(st.dplus) + ' m']]
+    .map(([a, b]) => '<div><span class="st">' + a + '</span><b>' + b + '</b></div>').join('');
+}
+function arrive() {
+  if (st.arrived) return; st.arrived = true; st.lapT2 = Date.now(); st.v = Math.min(st.v, 8);
+  if (trainer.cp) { st.gradeSent = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); }
+  $('arrSum').innerHTML = stats(); $('ovArr').hidden = false;
+}
 function finish(done) {
   st.running = false; st.paused = false; st.finished = true; $('dR').className = 'dot'; $('bpause').textContent = 'Pause';
   if (trainer.cp) { st.gradeSent = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); }
-  $('endT').textContent = done ? 'Séance terminée, bravo' : 'Séance arrêtée';
-  const t = st.elapsed, s = fmtT(t);
-  const items = [['Distance', fr(st.d / 1000, 2) + ' km'], ['Durée', s], ['Puissance moyenne', st.nP ? Math.round(st.sumP / st.nP) + ' W' : '–'], ['FC moyenne', st.nHr ? Math.round(st.sumHr / st.nHr) + ' bpm' : '–'], ['Énergie', Math.round(st.work / 1000) + ' kJ'], ['Temps au-dessus de ' + cfg.thr, st.hrSec ? fr(st.hrHi / st.hrSec * 100, 0) + ' %' : '–']];
-  $('sum').innerHTML = items.map(([a, b]) => '<div><span class="st">' + a + '</span><b>' + b + '</b></div>').join('');
-  $('resume').hidden = done; $('ovEnd').hidden = false; $('dlS').textContent = '';
+  $('endT').textContent = st.arrived ? 'Séance terminée, bravo' : 'Séance arrêtée';
+  $('sum').innerHTML = stats();
+  $('resume').hidden = false; $('ovArr').hidden = true; $('ovEnd').hidden = false; $('dlS').textContent = '';
 }
+$('arrOk').onclick = () => { $('ovArr').hidden = true; };
 $('resume').onclick = () => { st.running = true; st.finished = false; $('ovEnd').hidden = true; $('dR').className = 'dot rec'; };
 $('again').onclick = () => { $('ovEnd').hidden = true; $('ovStart').hidden = false; st.d = 0; st.v = 0; };
-$('dl').onclick = () => { try { download(makeFit(st.recs, st.lapT, st.t0)); $('dlS').textContent = 'Fichier .fit téléchargé.'; } catch (e) { $('dlS').textContent = 'Erreur : ' + e.message; } };
+$('dl').onclick = () => { try { download(makeFit(st.recs, [st.lapT, st.lapT2], st.t0)); $('dlS').textContent = 'Fichier .fit téléchargé.'; } catch (e) { $('dlS').textContent = 'Erreur : ' + e.message; } };
 function download(bytes, name) {
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.ant.fit' }));
@@ -100,18 +108,24 @@ function makeFit(recs, lapT, t0) {
   const agg = (rs, a, b) => { const P = rs.filter(r => r.power != null), Hh = rs.filter(r => r.hr != null), Cc = rs.filter(r => r.cad != null && r.cad > 0); let up = 0, dn = 0; for (let i = 1; i < rs.length; i++) { const dh = rs[i].alt - rs[i - 1].alt; if (dh > 0) up += dh; else dn -= dh; }
     return { start: a, end: b, dist: rs.length ? rs[rs.length - 1].dist - (rs[0].dist0 ?? rs[0].dist) : 0, avgPower: P.length ? Math.round(P.reduce((s, r) => s + r.power, 0) / P.length) : undefined, maxPower: P.length ? Math.max(...P.map(r => r.power)) : undefined, avgHr: Hh.length ? Math.round(Hh.reduce((s, r) => s + r.hr, 0) / Hh.length) : undefined, maxHr: Hh.length ? Math.max(...Hh.map(r => r.hr)) : undefined, avgCad: Cc.length ? Math.round(Cc.reduce((s, r) => s + r.cad, 0) / Cc.length) : undefined, ascent: up, descent: dn, work: P.reduce((s, r) => s + r.power, 0) }; };
   const end = recs[recs.length - 1].t; const laps = [];
-  if (lapT) { const a = recs.filter(r => r.t <= lapT), b = recs.filter(r => r.t > lapT); laps.push(agg(a, t0, lapT)); if (b.length) { const l = agg(b, lapT, end); l.dist = b[b.length - 1].dist - a[a.length - 1].dist; laps.push(l); } } else laps.push(agg(recs, t0, end));
+  const cuts = (Array.isArray(lapT) ? lapT : [lapT]).filter(Boolean);
+  let a0 = t0, prev = null;
+  for (const c of [...cuts, null]) { const rs = recs.filter(r => r.t > (a0 === t0 ? -Infinity : a0) && (c == null || r.t <= c)); if (!rs.length) { if (c) a0 = c; continue; }
+    const l = agg(rs, a0, c || end); l.dist = rs[rs.length - 1].dist - (prev ? prev.dist : 0); prev = rs[rs.length - 1]; laps.push(l); if (c) a0 = c; }
   const tot = agg(recs, t0, end); tot.dist = recs[recs.length - 1].dist;
   return buildFit({ start: t0, records: recs, laps, totals: tot, weightKg: cfg.kgR });
 }
 // séance interrompue (onglet fermé, plantage) : on propose son .fit
-try { const old = JSON.parse(localStorage.getItem('ossau-run') || 'null'); if (old && old.recs && old.recs.length > 30) { $('ovStart').hidden = false; const b = document.createElement('button'); b.textContent = 'Télécharger la séance interrompue'; b.onclick = () => { try { download(makeFit(old.recs, old.lapT, old.t0)); localStorage.removeItem('ossau-run'); b.remove(); } catch (e) { msg(e.message); } }; $('go').parentNode.appendChild(b); } } catch (e) {}
+try { const old = JSON.parse(localStorage.getItem('ossau-run') || 'null'); if (old && old.recs && old.recs.length > 30) { $('ovStart').hidden = false; const b = document.createElement('button'); b.textContent = 'Télécharger la séance interrompue'; b.onclick = () => { try { download(makeFit(old.recs, [old.lapT, old.lapT2], old.t0)); localStorage.removeItem('ossau-run'); b.remove(); } catch (e) { msg(e.message); } }; $('go').parentNode.appendChild(b); } } catch (e) {}
 
 // ---------- physique : vitesse à partir de la puissance, de la pente, du poids et de l'air
 const g0 = 9.81, rho = 1.17;
 const crrOf = p => p.surf ? 0.0050 : 0.0055; // enrobé de la voie verte plus fin
 function physics(dt, P) {
   const L = course.L, Lr = course.Lr, raV = cfg.raV / 3.6;
+  if (st.arrived) { // récupération sur le plat après l'arrivée : l'enregistrement continue
+    const m = cfg.kgR + cfg.kgB, F = 0.0055 * m * g0 + 0.5 * rho * cfg.cda * st.v * st.v;
+    st.v = Math.max(0, st.v + (P * 0.975 / Math.max(st.v, 1.0) - F) / (m + 1.5) * dt); st.dx += st.v * dt; return; }
   if (st.d >= L && st.d < L + Lr) { st.v = raV; st.d += st.v * dt; return; }              // tour du giratoire automatique
   const p = course.at(st.d), th = Math.atan(p.grade / 100), m = cfg.kgR + cfg.kgB, me = m + 1.5;
   const F = m * g0 * Math.sin(th) + crrOf(p) * m * g0 * Math.cos(th) + 0.5 * rho * cfg.cda * st.v * st.v;
@@ -122,7 +136,7 @@ function physics(dt, P) {
     const f = (st.d - (L - 20)) / 20; st.v = raV + (st.vz - raV) * (1 - f);
   } else st.vz = null;
   st.d += st.v * dt;
-  if (st.d >= course.total) { st.d = course.total; finish(true); }
+  if (st.d >= course.total) { st.d = course.total; arrive(); }
 }
 
 // ---------- envoi de la pente au Justo 2, une fois par seconde, sans à-coup
@@ -130,7 +144,7 @@ let sendBusy = false;
 setInterval(async () => {
   if (!st.running || st.paused || !trainer.cp || sendBusy) return;
   const p = course.at(st.d + st.v * 1.0);
-  const target = p.phase === 1 || (st.d > course.L - 5 && st.d < course.L + course.Lr + 5) ? 0 : p.grade;
+  const target = st.arrived || p.phase === 1 || (st.d > course.L - 5 && st.d < course.L + course.Lr + 5) ? 0 : p.grade;
   const step = Math.max(-1, Math.min(1, target - st.gradeSent));
   st.gradeSent = Math.round((st.gradeSent + step) * 100) / 100;
   sendBusy = true; await trainer.setSim(st.gradeSent, crrOf(p), 0.5 * rho * cfg.cda); sendBusy = false;
@@ -141,12 +155,12 @@ let lastSec = 0;
 function record(now) {
   const p = course.at(st.d), ll = course.toLonLat(p.x, p.y), P = currentPower(now);
   const hrOk = st.hr != null && now - (st.lastHr || 0) < 5000;
-  const r = { t: Date.now(), dist: st.d, speed: st.v, alt: p.h, lat: ll.lat, lon: ll.lon, power: P, cad: st.cad != null && now - st.lastPw < 4000 ? st.cad : (st.demoW ? 85 : null), hr: hrOk ? st.hr : null, grade: Math.round(p.grade * 100) / 100 };
+  const r = { t: Date.now(), dist: st.d + st.dx, speed: st.v, alt: p.h, lat: ll.lat, lon: ll.lon, power: P, cad: st.cad != null && now - st.lastPw < 4000 ? st.cad : (st.demoW ? 85 : null), hr: hrOk ? st.hr : null, grade: Math.round(p.grade * 100) / 100 };
   st.recs.push(r);
   st.sumP += P; st.nP++; st.maxP = Math.max(st.maxP, P);
   if (r.hr != null) { st.sumHr += r.hr; st.nHr++; st.maxHr = Math.max(st.maxHr, r.hr); st.hrSec++; if (r.hr > cfg.thr) st.hrHi++; }
   if (st.lastH != null) { const dh = p.h - st.lastH; if (dh > 0) st.dplus += dh; else st.dminus -= dh; } st.lastH = p.h;
-  if (st.recs.length % 15 === 0) { try { localStorage.setItem('ossau-run', JSON.stringify({ t0: st.t0, lapT: st.lapT, recs: st.recs })); } catch (e) {} }
+  if (st.recs.length % 15 === 0) { try { localStorage.setItem('ossau-run', JSON.stringify({ t0: st.t0, lapT: st.lapT, lapT2: st.lapT2, recs: st.recs })); } catch (e) {} }
 }
 function currentPower(now) { if (trainer.cp) return now - st.lastPw < 3000 ? Math.max(0, st.pw) : 0; return st.demoW || 0; }
 
@@ -234,4 +248,4 @@ resize();
 $('load').remove();
 $('ovStart').hidden = false;
 requestAnimationFrame(frame);
-window.__sim = { st, course, camera, renderer, cam };
+window.__sim = { st, course, camera, renderer, cam, makeFit };
