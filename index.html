@@ -30,6 +30,7 @@ html,body{margin:0;height:100%;background:#11181a;color:var(--ink);font:16px/1.4
 .dot.on{background:var(--ok)}.dot.wait{background:var(--hi)}.dot.rec{background:#e5484d;animation:blink 1.6s infinite}
 @keyframes blink{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.dot.rec{animation:none}}
 #tools{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));display:flex;gap:6px}
+#tools #bgo{background:rgba(95,196,143,.9);color:#0d1513;font-weight:650;border-color:transparent}
 #tools button{min-height:40px;padding:0 12px;font-size:14px;font-weight:500;background:rgba(10,14,13,.4);border-color:rgba(255,255,255,.15)}
 button{font:600 16px Inter,system-ui,sans-serif;min-height:48px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:rgba(14,20,19,.72);color:var(--ink);cursor:pointer}
 button.pri{background:#eef2ee;color:#11181a;border-color:#eef2ee}
@@ -37,7 +38,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ok);outline-off
 button:disabled{opacity:.45}
 .ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(9,13,12,.55);padding:16px;z-index:5}
 .ov[hidden]{display:none}
-.panel{background:#151d1c;border:1px solid var(--line);border-radius:14px;padding:22px;width:min(560px,100%);max-height:92vh;overflow:auto}
+.panel{background:#151d1c;border:1px solid var(--line);border-radius:14px;padding:22px;width:min(560px,100%);max-height:92vh;max-height:92dvh;overflow:auto}
 .panel h1{font-size:28px;line-height:1.1;margin:0 0 6px}.panel h2{font-size:19px;margin:0 0 10px}
 .panel p{color:var(--mute);margin:0 0 14px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
@@ -49,14 +50,14 @@ input[type=range]{width:190px;min-height:44px}
 #bar{width:min(420px,80vw);height:6px;background:#26302c;border-radius:3px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--ok)}
 #msg{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(14,20,19,.85);padding:8px 14px;border-radius:8px;font-size:15px;display:none;max-width:80vw;text-align:center}
 .sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:6px 0 14px;font-variant-numeric:tabular-nums}.sum b{display:block;font-size:22px}
-@media(max-aspect-ratio:1/1){.big{grid-template-columns:repeat(3,minmax(0,1fr))}.big b{font-size:30px}.sm{font-size:13px;gap:2px 12px}#mpBox{width:50vw;top:60px}}
+@media(max-aspect-ratio:1/1){.big{grid-template-columns:repeat(3,minmax(0,1fr))}.big b{font-size:30px}.sm{font-size:14px;gap:2px 14px;flex-wrap:wrap;justify-content:flex-start}#mpBox{width:50vw;top:60px}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js"}}</script>
 </head><body>
 <div id="load"><div style="font-size:22px;font-weight:600">Route d'Ossau</div><div id="lt" class="st">Chargement du terrain…</div><div id="bar"><i></i></div></div>
 <canvas id="c"></canvas>
 <div id="msg"></div>
-<div id="tools"><button id="bfs" aria-label="Plein écran">Plein écran</button><button id="bset" aria-label="Réglages">Réglages</button><button id="bpause">Pause</button><button id="bend">Terminer</button></div>
+<div id="tools"><button id="bgo" class="pri">Démarrer</button><button id="bdev">Appareils</button><button id="bfs" aria-label="Plein écran">Plein écran</button><button id="bset" aria-label="Réglages">Réglages</button><button id="bpause">Pause</button><button id="bend">Terminer</button></div>
 <div id="mpBox" role="button" aria-label="Changer le zoom du profil"><canvas id="mp"></canvas><span id="mpL">parcours entier · toucher pour zoomer</span></div>
 <div id="hud">
 <div class="big">
@@ -73,12 +74,12 @@ input[type=range]{width:190px;min-height:44px}
 </div></div>
 
 <div class="ov" id="ovStart" hidden><div class="panel">
-<h1>Route d'Ossau <small style="font-size:14px;color:var(--mute);font-weight:500">version 7</small></h1>
+<h1>Route d'Ossau <small style="font-size:14px;color:var(--mute);font-weight:500">version 8</small></h1>
 <p>Aller-retour jusqu'au giratoire au nord de Louvie-Juzon, 28,5 km. Lancez « Diffuser la fréquence cardiaque » sur la Fēnix, branchez le Justo 2 et fermez les autres applications Bluetooth.</p>
 <div class="row"><button id="cH">Connecter la Fēnix</button><span class="st" id="sH">non connectée</span></div>
 <div class="row"><button id="cJ">Connecter le Justo 2</button><span class="st" id="sJ">non connecté</span></div>
 <label>Sans home trainer, puissance de démonstration <input type="number" id="demoW" min="0" max="600" step="10" value="0"></label>
-<div class="row"><button class="pri" id="go">Démarrer la séance</button><button id="oset">Réglages</button></div>
+<div class="row"><button class="pri" id="go">Démarrer la séance</button><button id="oset">Réglages</button><button id="closeS">Fermer</button></div>
 <p class="st" id="bt"></p>
 </div></div>
 
@@ -106,5 +107,5 @@ input[type=range]{width:190px;min-height:44px}
 <div class="row"><button class="pri" id="dl">Télécharger le .fit</button><button id="again">Nouvelle séance</button><button id="resume" hidden>Reprendre</button></div>
 <p class="st" id="dlS"></p>
 </div></div>
-<script type="module" src="./js/main.js?v=7"></script>
+<script type="module" src="./js/main.js?v=8"></script>
 </body></html>

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { makeCourse } from './course.js?v=7';
-import { buildScene } from './scene.js?v=7';
-import { Trainer, HeartRate } from './devices.js?v=7';
-import { buildFit } from './fitwriter.js?v=7';
+import { makeCourse } from './course.js?v=8';
+import { buildScene } from './scene.js?v=8';
+import { Trainer, HeartRate } from './devices.js?v=8';
+import { buildFit } from './fitwriter.js?v=8';
 
 const $ = id => document.getElementById(id);
 const fr = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -22,8 +22,8 @@ async function fetchProgress(url, onP) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onP(got, len); }
   const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
 }
-const data = await (await fetch('./data/route.json?v=7')).json();
-const bin = await fetchProgress('./data/terrain.bin?v=7', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
+const data = await (await fetch('./data/route.json?v=8')).json();
+const bin = await fetchProgress('./data/terrain.bin?v=8', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
 $('lt').textContent = 'Construction de la vallée…';
 await new Promise(r => setTimeout(r, 30));
 
@@ -73,13 +73,20 @@ async function keepAwake() { try { if (navigator.wakeLock && !wake) { wake = awa
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.running) keepAwake(); });
 
 // ---------- départ, fin, reprise
-$('go').onclick = () => {
+function startRide() {
   st.demoW = Math.max(0, parseFloat($('demoW').value) || 0);
-  if (!trainer.cp && !st.demoW) { $('bt').textContent = 'Connectez le Justo 2, ou indiquez une puissance de démonstration.'; return; }
+  if (!trainer.cp && !st.demoW) { $('ovStart').hidden = false; $('bt').textContent = 'Connectez le Justo 2, ou indiquez une puissance de démonstration.'; return; }
   Object.assign(st, { running: true, paused: false, finished: false, arrived: false, dx: 0, lapT2: null, d: 0, v: 0, t0: Date.now(), elapsed: 0, recs: [], lapT: null, work: 0, hrSec: 0, hrHi: 0, dplus: 0, dminus: 0, lastH: null, sumP: 0, nP: 0, maxP: 0, sumHr: 0, nHr: 0, maxHr: 0, sumCad: 0, nCad: 0, gradeSent: course.at(0).grade });
   $('ovStart').hidden = true; $('dR').className = 'dot rec'; keepAwake();
   try { localStorage.removeItem('ossau-run'); } catch (e) {}
-};
+  toolState();
+}
+$('go').onclick = startRide;
+$('bgo').onclick = startRide;
+$('closeS').onclick = () => { $('ovStart').hidden = true; toolState(); };
+$('bdev').onclick = () => { $('ovStart').hidden = false; };
+// boutons selon l'état : « Démarrer » avant la séance, « Pause » et « Terminer » pendant
+function toolState() { const r = !!st.running; $('bgo').hidden = r; $('bpause').hidden = !r; $('bend').hidden = !r; $('go').textContent = r ? 'Continuer la séance' : 'Démarrer la séance'; if (r) $('go').onclick = () => { $('ovStart').hidden = true; }; else $('go').onclick = startRide; }
 $('bend').onclick = () => { if (st.running) finish(false); else $('ovStart').hidden = false; };
 $('bpause').onclick = () => { if (!st.running) return; st.paused = !st.paused; $('bpause').textContent = st.paused ? 'Reprendre' : 'Pause'; $('dR').className = st.paused ? 'dot' : 'dot rec'; msg(st.paused ? 'Séance en pause' : 'C\'est reparti', 2000); if (st.paused && trainer.cp) { st.gradeSent = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); } };
 function stats() {
@@ -92,15 +99,15 @@ function arrive() {
   $('arrSum').innerHTML = stats(); $('ovArr').hidden = false;
 }
 function finish(done) {
-  st.running = false; st.paused = false; st.finished = true; $('dR').className = 'dot'; $('bpause').textContent = 'Pause';
+  st.running = false; st.paused = false; st.finished = true; $('dR').className = 'dot'; $('bpause').textContent = 'Pause'; toolState();
   if (trainer.cp) { st.gradeSent = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); }
   $('endT').textContent = st.arrived ? 'Séance terminée, bravo' : 'Séance arrêtée';
   $('sum').innerHTML = stats();
   $('resume').hidden = false; $('ovArr').hidden = true; $('ovEnd').hidden = false; $('dlS').textContent = '';
 }
 $('arrOk').onclick = () => { $('ovArr').hidden = true; };
-$('resume').onclick = () => { st.running = true; st.finished = false; $('ovEnd').hidden = true; $('dR').className = 'dot rec'; };
-$('again').onclick = () => { $('ovEnd').hidden = true; $('ovStart').hidden = false; st.d = 0; st.v = 0; };
+$('resume').onclick = () => { st.running = true; st.finished = false; $('ovEnd').hidden = true; $('dR').className = 'dot rec'; toolState(); };
+$('again').onclick = () => { $('ovEnd').hidden = true; $('ovStart').hidden = false; st.d = 0; st.v = 0; toolState(); };
 $('dl').onclick = () => { try { download(makeFit(st.recs, [st.lapT, st.lapT2], st.t0)); $('dlS').textContent = 'Fichier .fit téléchargé.'; } catch (e) { $('dlS').textContent = 'Erreur : ' + e.message; } };
 function download(bytes, name) {
   const d = new Date(), p = n => String(n).padStart(2, '0');
@@ -260,6 +267,6 @@ function frame(now) {
 }
 resize();
 $('load').remove();
-$('ovStart').hidden = false;
+$('ovStart').hidden = false; toolState();
 requestAnimationFrame(frame);
 window.__sim = { st, course, camera, renderer, cam, makeFit };
