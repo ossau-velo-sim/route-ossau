@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { makeCourse } from './course.js?v=5';
-import { buildScene } from './scene.js?v=5';
-import { Trainer, HeartRate } from './devices.js?v=5';
-import { buildFit } from './fitwriter.js?v=5';
+import { makeCourse } from './course.js?v=6';
+import { buildScene } from './scene.js?v=6';
+import { Trainer, HeartRate } from './devices.js?v=6';
+import { buildFit } from './fitwriter.js?v=6';
 
 const $ = id => document.getElementById(id);
 const fr = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -22,8 +22,8 @@ async function fetchProgress(url, onP) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onP(got, len); }
   const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
 }
-const data = await (await fetch('./data/route.json?v=5')).json();
-const bin = await fetchProgress('./data/terrain.bin?v=5', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
+const data = await (await fetch('./data/route.json?v=6')).json();
+const bin = await fetchProgress('./data/terrain.bin?v=6', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
 $('lt').textContent = 'Construction de la vallée…';
 await new Promise(r => setTimeout(r, 30));
 
@@ -37,7 +37,7 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 70000);
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1280 / w)); // rendu interne d'environ 1280 px de large, comme sur la tablette
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 82 : 62; camera.updateProjectionMatrix(); drawProfile();
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 82 : 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(40)) / (w / h)) * 180 / Math.PI; // paysage : 80° en largeur camera.updateProjectionMatrix(); drawProfile();
 }
 addEventListener('resize', resize);
 
@@ -189,6 +189,7 @@ const mp = $('mp'); let mpMode = +(localStorage.getItem('ossau-mp') || 0) || 0; 
 const mpNames = ['parcours entier', '2 km', '1 km'];
 $('mpBox').onclick = () => { mpMode = (mpMode + 1) % 3; try { localStorage.setItem('ossau-mp', mpMode); } catch (e) {} drawMarker(); };
 const gcol = g => g <= -2 ? '#6fb0e0' : g < 2 ? '#b8c9bd' : g < 4 ? '#f2c14e' : g < 6 ? '#f28c3c' : '#e5484d';
+if (window.ResizeObserver) new ResizeObserver(() => drawProfile()).observe(mp);
 function drawProfile() { const dpr = Math.min(2, devicePixelRatio); mp.width = mp.clientWidth * dpr; mp.height = mp.clientHeight * dpr; drawMarker(); }
 function drawMarker() {
   const c = mp.getContext('2d'), dpr = Math.min(2, devicePixelRatio), w = mp.width / dpr, h = mp.height / dpr; if (!w) return;

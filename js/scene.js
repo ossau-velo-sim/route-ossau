@@ -133,7 +133,7 @@ export function buildScene(data, bin, course, renderer) {
     sh.uniforms.uSun = { value: SUN };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRd;varying vec3 vRd;varying vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\nvRd=aRd;vWP=(modelMatrix*vec4(transformed,1.)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRd;varying vec3 vWP;uniform vec3 uSun;' + NOISE).replace('#include <color_fragment>', `#include <color_fragment>
-      float u=vRd.x, v=vRd.y, vv=vRd.z; float hw=vv>0.5?1.5:2.8; bool green=vv>0.5;
+      float u=vRd.x, v=vRd.y, vv=vRd.z; float hw=vv>0.5?1.5:3.4; bool green=vv>0.5;
       float fw=max(fwidth(u),fwidth(v)*0.25);
       float far=smoothstep(0.02,0.25,fw);
       vec3 base=green?vec3(.40,.40,.39):vec3(.33,.33,.34);
@@ -142,7 +142,7 @@ export function buildScene(data, bin, course, renderer) {
       base=mix(base,base*vec3(1.05,1.0,.92),smoothstep(.5,.75,fbm(vec2(v*.03,u*.1)+11.)));
       float rep=smoothstep(.70,.74,vn(vec2(floor(v/2.5)*0.37,floor((u+3.)/1.2)*0.53))+0.25*(vn(vec2(v*.05,u*.2))-.5));
       if(!green) base=mix(base,base*vec3(.80,.80,.82)*(0.9+0.2*vn(vec2(v*.4,u))),rep*(0.5+0.4*h21(vec2(floor(v/2.5),floor(u)))));
-      if(!green){float tr=0.;for(int k=-1;k<=1;k+=2){float lc=float(k)*1.4;tr+=exp(-pow((u-lc-0.6)/0.25,2.))+exp(-pow((u-lc+0.6)/0.25,2.));}
+      if(!green){float tr=0.;for(int k=-1;k<=1;k+=2){float lc=float(k)*1.7;tr+=exp(-pow((u-lc-0.6)/0.25,2.))+exp(-pow((u-lc+0.6)/0.25,2.));}
         base*=1.+0.07*tr*(0.6+0.8*fbm(vec2(v*.08,u)));}
       float grain=(fbm(vec2(v,u)*6.)-.5)*(green?0.18:0.28);
       base*=1.+grain*(1.-far);
@@ -352,6 +352,7 @@ export function buildScene(data, bin, course, renderer) {
         const [ia] = course.idx(s); if (data.route.B[ia] || data.route.B[Math.min(course.n - 1, ia + 2)] || data.route.B[Math.max(0, ia - 2)]) continue; const hw = course.halfW(ia), o = hw + .15 + Math.pow(r(), 2.2) * 4.5;
         if (r() > (o < hw + 1.2 ? .95 : .6)) continue;
         const p = nearAt(s + (r() - .5) * .4, o * side), t = r() < .22 ? 1 : 0;
+        { let onRoad = false; const X = course.X, Y = course.Y; for (let j = Math.max(0, ia - 10); j < Math.min(course.n - 1, ia + 10) && !onRoad; j++) { const vx = X[j + 1] - X[j], vy = Y[j + 1] - Y[j], tt = Math.max(0, Math.min(1, ((p.x - X[j]) * vx + (p.y - Y[j]) * vy) / (vx * vx + vy * vy || 1))); if (Math.hypot(p.x - X[j] - vx * tt, p.y - Y[j] - vy * tt) < course.halfW(j) + .35) onRoad = true; } if (onRoad) continue; }
         L[t].push(p.x, p.h - .05, -p.y, .55 + r() * .6, r() * 6.28, .75 + r() * .3);
       }
       L.forEach((A, t) => { const cnt = A.length / 6; if (!cnt) return; const im = new THREE.InstancedMesh(GG[t], grassMat, cnt);
