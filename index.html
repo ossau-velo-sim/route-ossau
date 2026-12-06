@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#11181a"><link rel="icon" href="data:,">
+<title>Route d'Ossau</title>
+<style>
+/* VOICE: compteur de vélo, sobre et lisible pendant l'effort
+   IDEA: la route d'Ossau vue du guidon, le bandeau comme un compteur
+   PICTURE: la scène 3D plein écran ; un bandeau sombre en bas
+   COLOUR and TYPE: encre claire sur ardoise, vert pour la FC sous 142, ambre au-dessus ; Inter, chiffres tabulaires
+   LAYOUT: scène, mini-profil fin au-dessus du bandeau, six grands chiffres, une ligne de petits */
+:root{--ink:#eef2ee;--mute:#9fb0aa;--band:rgba(14,20,19,.82);--ok:#5fc48f;--hi:#f0a845;--alert:#ef7b5a;--line:rgba(255,255,255,.12)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#11181a;color:var(--ink);font:16px/1.4 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;filter:saturate(.86) sepia(.07) contrast(1.02)}
+#hud{position:fixed;left:0;right:0;bottom:0;background:var(--band);backdrop-filter:blur(3px);padding:0 max(14px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+#mp{display:block;width:100%;height:30px}
+.big{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px 10px;padding-top:2px}
+.big div{display:flex;flex-direction:column;align-items:flex-start}
+.big b{font-weight:600;font-size:clamp(28px,4.6vw,52px);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.01em}
+.big b small{font-size:.45em;font-weight:500;color:var(--mute);margin-left:3px}
+.big span,.sm span{font-size:13px;color:var(--mute)}
+.sm{display:flex;flex-wrap:wrap;gap:2px 18px;padding:6px 0 2px;border-top:1px solid var(--line);margin-top:6px;font-size:15px;font-variant-numeric:tabular-nums}
+.sm b{font-weight:600;margin-left:4px;white-space:nowrap}
+#hr.low{color:var(--ok)}#hr.high{color:var(--hi)}
+#p142.warn{color:var(--hi)}#p142.over{color:var(--alert)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#5b6763;margin:0 3px 0 6px;vertical-align:0}
+.dot.on{background:var(--ok)}.dot.wait{background:var(--hi)}.dot.rec{background:#e5484d;animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.dot.rec{animation:none}}
+#tools{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));display:flex;gap:8px}
+button{font:600 16px Inter,system-ui,sans-serif;min-height:48px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:rgba(14,20,19,.72);color:var(--ink);cursor:pointer}
+button.pri{background:#eef2ee;color:#11181a;border-color:#eef2ee}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+button:disabled{opacity:.45}
+.ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(9,13,12,.55);padding:16px;z-index:5}
+.ov[hidden]{display:none}
+.panel{background:#151d1c;border:1px solid var(--line);border-radius:14px;padding:22px;width:min(560px,100%);max-height:92vh;overflow:auto}
+.panel h1{font-size:28px;line-height:1.1;margin:0 0 6px}.panel h2{font-size:19px;margin:0 0 10px}
+.panel p{color:var(--mute);margin:0 0 14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+.st{font-size:14px;color:var(--mute)}.st.ok{color:var(--ok)}.st.bad{color:var(--alert)}
+label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0;font-size:15px}
+input[type=number]{font:16px Inter,system-ui;width:110px;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:#0f1514;color:var(--ink);text-align:right}
+input[type=range]{width:190px;min-height:44px}
+#load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#11181a;z-index:9}
+#bar{width:min(420px,80vw);height:6px;background:#26302c;border-radius:3px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--ok)}
+#msg{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(14,20,19,.85);padding:8px 14px;border-radius:8px;font-size:15px;display:none;max-width:80vw;text-align:center}
+.sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:6px 0 14px;font-variant-numeric:tabular-nums}.sum b{display:block;font-size:22px}
+@media(max-width:760px){.big{grid-template-columns:repeat(3,minmax(0,1fr))}.big b{font-size:30px}.sm{font-size:13px;gap:2px 12px}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js"}}</script>
+</head><body>
+<div id="load"><div style="font-size:22px;font-weight:600">Route d'Ossau</div><div id="lt" class="st">Chargement du terrain…</div><div id="bar"><i></i></div></div>
+<canvas id="c"></canvas>
+<div id="msg"></div>
+<div id="tools"><button id="bfs" aria-label="Plein écran">Plein écran</button><button id="bset" aria-label="Réglages">Réglages</button><button id="bpause">Pause</button><button id="bend">Terminer</button></div>
+<div id="hud">
+<canvas id="mp" aria-label="Mini-profil du parcours"></canvas>
+<div class="big">
+<div><b id="pw">–<small>W</small></b><span>puissance 3 s</span></div>
+<div><b id="hr">–<small>bpm</small></b><span>fréquence cardiaque</span></div>
+<div><b id="cad">–<small>tr/min</small></b><span>cadence</span></div>
+<div><b id="gr">–<small>%</small></b><span>pente</span></div>
+<div><b id="dist">0,00<small>km</small></b><span id="rem">reste – km</span></div>
+<div><b id="time">0:00:00</b><span>durée</span></div>
+</div>
+<div class="sm">
+<span>moy.<b id="avgp">–</b></span><span>W/kg<b id="wkg">–</b></span><span>&gt;142<b id="p142">–</b></span><span>énergie<b id="kj">–</b></span>
+<span>à venir<b id="next">–</b></span><span>vitesse<b id="spd">–</b></span><span>alt.<b id="alt">–</b></span><span>D+<b id="dp">–</b></span>
+<span>heure<b id="clock">–</b></span><span><i class="dot" id="dJ"></i>Justo<i class="dot" id="dH"></i>FC<i class="dot" id="dR"></i>.fit</span>
+</div></div>
+
+<div class="ov" id="ovStart" hidden><div class="panel">
+<h1>Route d'Ossau</h1>
+<p>Aller-retour jusqu'au giratoire au nord de Louvie-Juzon, 28,5 km. Lancez « Diffuser la fréquence cardiaque » sur la Fēnix, branchez le Justo 2 et fermez les autres applications Bluetooth.</p>
+<div class="row"><button id="cH">Connecter la Fēnix</button><span class="st" id="sH">non connectée</span></div>
+<div class="row"><button id="cJ">Connecter le Justo 2</button><span class="st" id="sJ">non connecté</span></div>
+<label>Sans home trainer, puissance de démonstration <input type="number" id="demoW" min="0" max="600" step="10" value="0"></label>
+<div class="row"><button class="pri" id="go">Démarrer la séance</button><button id="oset">Réglages</button></div>
+<p class="st" id="bt"></p>
+</div></div>
+
+<div class="ov" id="ovSet" hidden><div class="panel">
+<h2>Réglages</h2>
+<label>Poids du cycliste (kg)<input type="number" id="kgR" step="0.1" min="30" max="200"></label>
+<label>Poids du vélo (kg)<input type="number" id="kgB" step="0.1" min="5" max="30"></label>
+<label>Traînée aérodynamique CdA (m²)<input type="number" id="cda" step="0.01" min="0.2" max="0.7"></label>
+<label>Vitesse dans le giratoire du demi-tour (km/h)<input type="number" id="raV" step="1" min="8" max="30"></label>
+<label>Inclinaison de la caméra en virage <input type="range" id="tilt" min="0" max="100" step="5"><b id="tiltV"></b></label>
+<label>Seuil cardiaque (bpm)<input type="number" id="thr" step="1" min="100" max="200"></label>
+<div class="row"><button class="pri" id="setOk">Fermer</button></div>
+</div></div>
+
+<div class="ov" id="ovEnd" hidden><div class="panel">
+<h2 id="endT">Séance terminée</h2>
+<div class="sum" id="sum"></div>
+<p>Téléchargez le .fit, puis importez-le dans Garmin Connect et dans l'appli vélo.</p>
+<div class="row"><button class="pri" id="dl">Télécharger le .fit</button><button id="again">Nouvelle séance</button><button id="resume" hidden>Reprendre</button></div>
+<p class="st" id="dlS"></p>
+</div></div>
+<script type="module" src="./js/main.js"></script>
+</body></html>

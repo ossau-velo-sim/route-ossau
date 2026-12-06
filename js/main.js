@@ -1,0 +1,237 @@
+import * as THREE from 'three';
+import { makeCourse } from './course.js';
+import { buildScene } from './scene.js';
+import { Trainer, HeartRate } from './devices.js';
+import { buildFit } from './fitwriter.js';
+
+const $ = id => document.getElementById(id);
+const fr = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const sg = v => (v > 0.05 ? '+' : v < -0.05 ? '−' : '') + fr(Math.abs(v));
+const msg = (t, ms = 4000) => { const m = $('msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(msg.t); msg.t = setTimeout(() => m.style.display = 'none', ms); };
+
+// ---------- réglages mémorisés sur l'appareil
+const DEF = { kgR: 111.8, kgB: 12, cda: 0.40, raV: 15, tilt: 30, thr: 142 };
+let cfg = { ...DEF };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('ossau-cfg') || '{}')); } catch (e) {}
+const saveCfg = () => { try { localStorage.setItem('ossau-cfg', JSON.stringify(cfg)); } catch (e) {} };
+
+// ---------- chargement
+async function fetchProgress(url, onP) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url + ' : ' + r.status);
+  const len = +r.headers.get('Content-Length') || 0, rd = r.body.getReader(), parts = []; let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onP(got, len); }
+  const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
+}
+const data = await (await fetch('./data/route.json')).json();
+const bin = await fetchProgress('./data/terrain.bin', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
+$('lt').textContent = 'Construction de la vallée…';
+await new Promise(r => setTimeout(r, 30));
+
+const course = makeCourse(data);
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.85;
+const tB = performance.now(); const world = buildScene(data, bin, course, renderer); console.log('scène construite en', Math.round(performance.now() - tB), 'ms');
+const scene = world.scene;
+const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 70000);
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1280 / w)); // rendu interne d'environ 1280 px de large, comme sur la tablette
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); drawProfile();
+}
+addEventListener('resize', resize);
+
+// ---------- état de la séance
+const st = { running: false, finished: false, d: 0, v: 0, t0: 0, elapsed: 0, pw: 0, cad: null, hr: null, lastPw: 0, pwHist: [], recs: [], lapT: null, work: 0, hrSec: 0, hrHi: 0, dplus: 0, dminus: 0, lastH: null, sumP: 0, nP: 0, maxP: 0, sumHr: 0, nHr: 0, maxHr: 0, sumCad: 0, nCad: 0, gradeSent: 0, demoW: 0 };
+const trainer = new Trainer(dt => { if (dt.pwr != null) { st.pw = dt.pwr; st.lastPw = performance.now(); } if (dt.cad != null) st.cad = dt.cad; }, s => setDot('dJ', s, 'sJ'), t => msg(t));
+const hrm = new HeartRate(v => { st.hr = v; st.lastHr = performance.now(); }, s => setDot('dH', s, 'sH'));
+function setDot(id, s, lab) {
+  $(id).className = 'dot ' + (s === 'on' ? 'on' : s === 'wait' ? 'wait' : '');
+  const L = $(lab); L.textContent = s === 'on' ? 'connecté' : s === 'wait' ? 'connexion…' : 'déconnecté'; L.className = 'st ' + (s === 'on' ? 'ok' : s === 'off' ? 'bad' : '');
+  if (s === 'off' && st.running) { msg((id === 'dJ' ? 'Justo 2' : 'Fēnix') + ' déconnecté : reconnexion…'); setTimeout(() => (id === 'dJ' ? trainer : hrm).connect(true).catch(() => msg('Reconnexion impossible : ouvrez les réglages pour reconnecter.')), 1500); }
+}
+async function connect(dev, lab) { try { const n = await dev.connect(false); $(lab).textContent = 'connecté à ' + n; } catch (e) { $(lab).textContent = e.name === 'SecurityError' ? 'Bluetooth refusé ici : ouvrez la page dans Chrome.' : e.name === 'NotFoundError' ? 'aucun appareil choisi' : e.message; $(lab).className = 'st bad'; } }
+$('cJ').onclick = () => connect(trainer, 'sJ');
+$('cH').onclick = () => connect(hrm, 'sH');
+if (!navigator.bluetooth) $('bt').textContent = 'Ce navigateur n\'a pas Web Bluetooth : utilisez Chrome sur Android. Vous pouvez quand même rouler en démonstration.';
+
+// ---------- réglages
+function openSet() { for (const k of ['kgR', 'kgB', 'cda', 'raV', 'thr']) $(k).value = cfg[k]; $('tilt').value = cfg.tilt; $('tiltV').textContent = cfg.tilt + ' %'; $('ovSet').hidden = false; }
+$('tilt').oninput = () => $('tiltV').textContent = $('tilt').value + ' %';
+$('bset').onclick = openSet; $('oset').onclick = openSet;
+$('setOk').onclick = () => { for (const k of ['kgR', 'kgB', 'cda', 'raV', 'thr']) { const v = parseFloat($(k).value); if (isFinite(v)) cfg[k] = v; } cfg.tilt = +$('tilt').value; saveCfg(); $('ovSet').hidden = true; };
+$('bfs').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch (e) { msg('Plein écran refusé par le navigateur.'); } };
+
+// ---------- écran de veille
+let wake = null;
+async function keepAwake() { try { if (navigator.wakeLock && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); } } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.running) keepAwake(); });
+
+// ---------- départ, fin, reprise
+$('go').onclick = () => {
+  st.demoW = Math.max(0, parseFloat($('demoW').value) || 0);
+  if (!trainer.cp && !st.demoW) { $('bt').textContent = 'Connectez le Justo 2, ou indiquez une puissance de démonstration.'; return; }
+  Object.assign(st, { running: true, paused: false, finished: false, d: 0, v: 0, t0: Date.now(), elapsed: 0, recs: [], lapT: null, work: 0, hrSec: 0, hrHi: 0, dplus: 0, dminus: 0, lastH: null, sumP: 0, nP: 0, maxP: 0, sumHr: 0, nHr: 0, maxHr: 0, sumCad: 0, nCad: 0, gradeSent: course.at(0).grade });
+  $('ovStart').hidden = true; $('dR').className = 'dot rec'; keepAwake();
+  try { localStorage.removeItem('ossau-run'); } catch (e) {}
+};
+$('bend').onclick = () => { if (st.running) finish(false); else $('ovStart').hidden = false; };
+$('bpause').onclick = () => { if (!st.running) return; st.paused = !st.paused; $('bpause').textContent = st.paused ? 'Reprendre' : 'Pause'; $('dR').className = st.paused ? 'dot' : 'dot rec'; msg(st.paused ? 'Séance en pause' : 'C\'est reparti', 2000); if (st.paused && trainer.cp) { st.gradeSent = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); } };
+function finish(done) {
+  st.running = false; st.paused = false; st.finished = true; $('dR').className = 'dot'; $('bpause').textContent = 'Pause';
+  if (trainer.cp) { st.gradeSent = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); }
+  $('endT').textContent = done ? 'Séance terminée, bravo' : 'Séance arrêtée';
+  const t = st.elapsed, s = fmtT(t);
+  const items = [['Distance', fr(st.d / 1000, 2) + ' km'], ['Durée', s], ['Puissance moyenne', st.nP ? Math.round(st.sumP / st.nP) + ' W' : '–'], ['FC moyenne', st.nHr ? Math.round(st.sumHr / st.nHr) + ' bpm' : '–'], ['Énergie', Math.round(st.work / 1000) + ' kJ'], ['Temps au-dessus de ' + cfg.thr, st.hrSec ? fr(st.hrHi / st.hrSec * 100, 0) + ' %' : '–']];
+  $('sum').innerHTML = items.map(([a, b]) => '<div><span class="st">' + a + '</span><b>' + b + '</b></div>').join('');
+  $('resume').hidden = done; $('ovEnd').hidden = false; $('dlS').textContent = '';
+}
+$('resume').onclick = () => { st.running = true; st.finished = false; $('ovEnd').hidden = true; $('dR').className = 'dot rec'; };
+$('again').onclick = () => { $('ovEnd').hidden = true; $('ovStart').hidden = false; st.d = 0; st.v = 0; };
+$('dl').onclick = () => { try { download(makeFit(st.recs, st.lapT, st.t0)); $('dlS').textContent = 'Fichier .fit téléchargé.'; } catch (e) { $('dlS').textContent = 'Erreur : ' + e.message; } };
+function download(bytes, name) {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.ant.fit' }));
+  a.download = name || 'ossau-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.fit';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+function makeFit(recs, lapT, t0) {
+  if (!recs.length) throw new Error('aucune donnée enregistrée');
+  const agg = (rs, a, b) => { const P = rs.filter(r => r.power != null), Hh = rs.filter(r => r.hr != null), Cc = rs.filter(r => r.cad != null && r.cad > 0); let up = 0, dn = 0; for (let i = 1; i < rs.length; i++) { const dh = rs[i].alt - rs[i - 1].alt; if (dh > 0) up += dh; else dn -= dh; }
+    return { start: a, end: b, dist: rs.length ? rs[rs.length - 1].dist - (rs[0].dist0 ?? rs[0].dist) : 0, avgPower: P.length ? Math.round(P.reduce((s, r) => s + r.power, 0) / P.length) : undefined, maxPower: P.length ? Math.max(...P.map(r => r.power)) : undefined, avgHr: Hh.length ? Math.round(Hh.reduce((s, r) => s + r.hr, 0) / Hh.length) : undefined, maxHr: Hh.length ? Math.max(...Hh.map(r => r.hr)) : undefined, avgCad: Cc.length ? Math.round(Cc.reduce((s, r) => s + r.cad, 0) / Cc.length) : undefined, ascent: up, descent: dn, work: P.reduce((s, r) => s + r.power, 0) }; };
+  const end = recs[recs.length - 1].t; const laps = [];
+  if (lapT) { const a = recs.filter(r => r.t <= lapT), b = recs.filter(r => r.t > lapT); laps.push(agg(a, t0, lapT)); if (b.length) { const l = agg(b, lapT, end); l.dist = b[b.length - 1].dist - a[a.length - 1].dist; laps.push(l); } } else laps.push(agg(recs, t0, end));
+  const tot = agg(recs, t0, end); tot.dist = recs[recs.length - 1].dist;
+  return buildFit({ start: t0, records: recs, laps, totals: tot, weightKg: cfg.kgR });
+}
+// séance interrompue (onglet fermé, plantage) : on propose son .fit
+try { const old = JSON.parse(localStorage.getItem('ossau-run') || 'null'); if (old && old.recs && old.recs.length > 30) { $('ovStart').hidden = false; const b = document.createElement('button'); b.textContent = 'Télécharger la séance interrompue'; b.onclick = () => { try { download(makeFit(old.recs, old.lapT, old.t0)); localStorage.removeItem('ossau-run'); b.remove(); } catch (e) { msg(e.message); } }; $('go').parentNode.appendChild(b); } } catch (e) {}
+
+// ---------- physique : vitesse à partir de la puissance, de la pente, du poids et de l'air
+const g0 = 9.81, rho = 1.17;
+const crrOf = p => p.surf ? 0.0050 : 0.0055; // enrobé de la voie verte plus fin
+function physics(dt, P) {
+  const L = course.L, Lr = course.Lr, raV = cfg.raV / 3.6;
+  if (st.d >= L && st.d < L + Lr) { st.v = raV; st.d += st.v * dt; return; }              // tour du giratoire automatique
+  const p = course.at(st.d), th = Math.atan(p.grade / 100), m = cfg.kgR + cfg.kgB, me = m + 1.5;
+  const F = m * g0 * Math.sin(th) + crrOf(p) * m * g0 * Math.cos(th) + 0.5 * rho * cfg.cda * st.v * st.v;
+  const drive = P * 0.975 / Math.max(st.v, 1.0);
+  st.v = Math.max(0, st.v + (drive - F) / me * dt);
+  if (st.d > L - 20 && st.d < L) { // à 20 m du giratoire : ralentissement progressif jusqu'à la vitesse du tour
+    if (st.vz == null) st.vz = Math.max(st.v, raV);
+    const f = (st.d - (L - 20)) / 20; st.v = raV + (st.vz - raV) * (1 - f);
+  } else st.vz = null;
+  st.d += st.v * dt;
+  if (st.d >= course.total) { st.d = course.total; finish(true); }
+}
+
+// ---------- envoi de la pente au Justo 2, une fois par seconde, sans à-coup
+let sendBusy = false;
+setInterval(async () => {
+  if (!st.running || st.paused || !trainer.cp || sendBusy) return;
+  const p = course.at(st.d + st.v * 1.0);
+  const target = p.phase === 1 || (st.d > course.L - 5 && st.d < course.L + course.Lr + 5) ? 0 : p.grade;
+  const step = Math.max(-1, Math.min(1, target - st.gradeSent));
+  st.gradeSent = Math.round((st.gradeSent + step) * 100) / 100;
+  sendBusy = true; await trainer.setSim(st.gradeSent, crrOf(p), 0.5 * rho * cfg.cda); sendBusy = false;
+}, 1000);
+
+// ---------- enregistrement, une ligne par seconde
+let lastSec = 0;
+function record(now) {
+  const p = course.at(st.d), ll = course.toLonLat(p.x, p.y), P = currentPower(now);
+  const hrOk = st.hr != null && now - (st.lastHr || 0) < 5000;
+  const r = { t: Date.now(), dist: st.d, speed: st.v, alt: p.h, lat: ll.lat, lon: ll.lon, power: P, cad: st.cad != null && now - st.lastPw < 4000 ? st.cad : (st.demoW ? 85 : null), hr: hrOk ? st.hr : null, grade: Math.round(p.grade * 100) / 100 };
+  st.recs.push(r);
+  st.sumP += P; st.nP++; st.maxP = Math.max(st.maxP, P);
+  if (r.hr != null) { st.sumHr += r.hr; st.nHr++; st.maxHr = Math.max(st.maxHr, r.hr); st.hrSec++; if (r.hr > cfg.thr) st.hrHi++; }
+  if (st.lastH != null) { const dh = p.h - st.lastH; if (dh > 0) st.dplus += dh; else st.dminus -= dh; } st.lastH = p.h;
+  if (st.recs.length % 15 === 0) { try { localStorage.setItem('ossau-run', JSON.stringify({ t0: st.t0, lapT: st.lapT, recs: st.recs })); } catch (e) {} }
+}
+function currentPower(now) { if (trainer.cp) return now - st.lastPw < 3000 ? Math.max(0, st.pw) : 0; return st.demoW || 0; }
+
+// ---------- affichage
+function fmtT(s) { s = Math.floor(s); return Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+const setB = (id, v, unit) => { const e = $(id); e.firstChild.nodeValue = v; if (e.lastChild.tagName === 'SMALL') e.lastChild.textContent = unit; };
+function hud(now) {
+  const P3 = st.pwHist.length ? st.pwHist.reduce((s, x) => s + x[1], 0) / st.pwHist.length : 0;
+  const p = course.at(st.d);
+  setB('pw', st.running || trainer.cp ? String(Math.round(P3)) : '–', 'W');
+  const hrOk = st.hr != null && now - (st.lastHr || 0) < 5000;
+  setB('hr', hrOk ? String(st.hr) : '–', 'bpm'); $('hr').className = hrOk ? (st.hr > cfg.thr ? 'high' : 'low') : '';
+  setB('cad', st.cad != null && now - st.lastPw < 4000 ? String(Math.round(st.cad)) : '–', 'tr/min');
+  setB('gr', sg(p.grade), '%');
+  setB('dist', fr(st.d / 1000, 2), 'km'); $('rem').textContent = 'reste ' + fr(Math.max(0, course.total - st.d) / 1000, 2) + ' km';
+  $('time').textContent = fmtT(st.elapsed);
+  $('avgp').textContent = st.nP ? Math.round(st.sumP / st.nP) + ' W' : '–';
+  $('wkg').textContent = fr(P3 / cfg.kgR, 2);
+  const pc = st.hrSec ? st.hrHi / st.hrSec * 100 : null; $('p142').textContent = pc == null ? '–' : fr(pc, 0) + ' %'; $('p142').className = pc == null ? '' : pc >= 20 ? 'over' : pc >= 16 ? 'warn' : '';
+  $('kj').textContent = Math.round(st.work / 1000) + ' kJ';
+  let ga = 0, k = 0; for (let x = 200; x <= 500; x += 25) { ga += course.at(st.d + x).grade; k++; } $('next').textContent = sg(ga / k) + ' %';
+  $('spd').textContent = fr(st.v * 3.6, 1) + ' km/h';
+  $('alt').textContent = Math.round(p.h) + ' m'; $('dp').textContent = Math.round(st.dplus) + ' m';
+  const d = new Date(); $('clock').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+  drawMarker();
+}
+// mini-profil de tout le parcours (aller, demi-tour, retour)
+const mp = $('mp'); let mpBase = null;
+function drawProfile() {
+  const w = mp.clientWidth, h = mp.clientHeight, dpr = Math.min(2, devicePixelRatio); mp.width = w * dpr; mp.height = h * dpr;
+  const c = mp.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+  const N = 300, pts = []; let lo = 1e9, hi = -1e9; for (let i = 0; i <= N; i++) { const z = course.at(course.total * i / N).h; pts.push(z); lo = Math.min(lo, z); hi = Math.max(hi, z); }
+  const Y = z => h - 3 - (z - lo) / (hi - lo) * (h - 8);
+  c.beginPath(); c.moveTo(0, h); pts.forEach((z, i) => c.lineTo(i / N * w, Y(z))); c.lineTo(w, h); c.closePath(); c.fillStyle = 'rgba(159,176,170,.28)'; c.fill();
+  c.beginPath(); pts.forEach((z, i) => i ? c.lineTo(i / N * w, Y(z)) : c.moveTo(0, Y(z))); c.strokeStyle = 'rgba(238,242,238,.7)'; c.lineWidth = 1.2; c.stroke();
+  const xm = (course.L + course.Lr / 2) / course.total * w; c.strokeStyle = 'rgba(238,242,238,.35)'; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(xm, 0); c.lineTo(xm, h); c.stroke(); c.setLineDash([]);
+  mpBase = { img: c.getImageData(0, 0, mp.width, mp.height), Y, w, h, dpr };
+}
+function drawMarker() {
+  if (!mpBase) return; const c = mp.getContext('2d'); c.putImageData(mpBase.img, 0, 0);
+  const x = st.d / course.total * mpBase.w, y = mpBase.Y(course.at(st.d).h);
+  c.fillStyle = 'rgba(95,196,143,.25)'; c.fillRect(0, 0, x, mpBase.h);
+  c.beginPath(); c.arc(x, y, 4.5, 0, 7); c.fillStyle = '#5fc48f'; c.fill(); c.strokeStyle = '#11181a'; c.lineWidth = 2; c.stroke();
+}
+
+// ---------- caméra à hauteur de cycliste
+const cam = { yaw: null, roll: 0, pitch: 0 };
+function updateCamera(dt) {
+  const p = course.at(st.d), a = course.at(st.d + 6), b = course.at(st.d + 22);
+  const eye = new THREE.Vector3(p.x, p.h + 1.55, -p.y);
+  const yawT = Math.atan2(-(b.y - p.y), b.x - p.x);
+  if (cam.yaw == null) cam.yaw = yawT;
+  let dy = yawT - cam.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); cam.yaw += dy * Math.min(1, dt * 4);
+  const dist = Math.hypot(b.x - p.x, b.y - p.y) || 1, pitchT = Math.atan2((b.h + 1.3) - (p.h + 1.55), dist);
+  cam.pitch += (pitchT - cam.pitch) * Math.min(1, dt * 3);
+  // inclinaison dans les virages : à partir de la vitesse et du rayon, fortement atténuée
+  const h0 = Math.atan2(a.y - p.y, a.x - p.x), h1 = Math.atan2(b.y - a.y, b.x - a.x); let dh = Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0));
+  const kappa = dh / (Math.hypot(b.x - p.x, b.y - p.y) / 2 || 1);
+  const lean = Math.atan(st.v * st.v * kappa / g0) * 0.35 * (cfg.tilt / 100);
+  cam.roll += (Math.max(-.12, Math.min(.12, lean)) - cam.roll) * Math.min(1, dt * 2);
+  camera.position.copy(eye);
+  camera.quaternion.setFromEuler(new THREE.Euler(cam.pitch, cam.yaw - Math.PI / 2, cam.roll, 'YXZ'));
+  world.updateVisibility(Math.min(course.L, p.s), p.phase === 2 ? -1 : 1);
+}
+
+// ---------- boucle principale
+let last = performance.now(), hudT = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (st.running && !st.paused) {
+    const P = currentPower(now);
+    st.pwHist.push([now, P]); while (st.pwHist.length && now - st.pwHist[0][0] > 3000) st.pwHist.shift();
+    for (let k = 0, n = Math.ceil(dt / 0.02); k < n; k++) physics(dt / n, P);
+    if (!st.running) { /* fin atteinte */ }
+    st.work += P * dt; st.elapsed += dt;
+    if (st.lapT == null && st.d >= course.L) st.lapT = Date.now();
+    const sec = Math.floor(st.elapsed); if (sec > lastSec) { lastSec = sec; record(now); }
+  } else { st.pwHist.length = 0; lastSec = Math.floor(st.elapsed); }
+  updateCamera(dt); world.tick(now / 1000);
+  renderer.render(scene, camera);
+  hudT += dt; if (hudT > 0.25) { hudT = 0; hud(now); }
+  requestAnimationFrame(frame);
+}
+resize();
+$('load').remove();
+$('ovStart').hidden = false;
+requestAnimationFrame(frame);
+window.__sim = { st, course, camera, renderer, cam };
