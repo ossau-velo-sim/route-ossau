@@ -200,10 +200,10 @@ export function buildScene(data, bin, course, renderer) {
   { const ra = data.ra, h = course.H[course.n - 1] + 0.03, P = [], A = [], I = [], seg = 96, rin = ra.R - 3.5, rout = ra.R + 3.2;
     for (let k = 0; k <= seg; k++) { const t = k / seg * Math.PI * 2, c = Math.cos(t), s = Math.sin(t);
       P.push(ra.x + c * rin, h, -(ra.y + s * rin), ra.x + c * rout, h, -(ra.y + s * rout));
-      const v = t * ra.R; A.push(-2.6, v, 0, 2.6, v, 0);
+      const v = t * ra.R; A.push(-3.35, v, 0, 3.35, v, 0);
       if (k < seg) { const a = k * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aRd', new THREE.Float32BufferAttribute(A, 3)); g.setIndex(I); g.computeVertexNormals();
-    scene.add(new THREE.Mesh(g, roadMat));
+    const ringMat = roadMat.clone(); ringMat.side = THREE.DoubleSide; ringMat.onBeforeCompile = roadMat.onBeforeCompile; scene.add(new THREE.Mesh(g, ringMat));
     const isl = new THREE.Mesh(new THREE.CylinderGeometry(rin, rin + .2, .35, 48), new THREE.MeshLambertMaterial({ color: srgb(.36, .5, .2) }));
     isl.position.set(ra.x, h + .1, -ra.y); scene.add(isl);
   }
@@ -297,6 +297,7 @@ export function buildScene(data, bin, course, renderer) {
       const fall = ao < 260 ? 1 : Math.max(0.08, 1 - (ao - 260) / 600);
       if (r() > fall) continue;
       const p = nearAt(s, o); const lc = lcAt(p.x, p.y);
+      if (Math.hypot(p.x - data.ra.x, p.y - data.ra.y) < data.ra.R + 8) continue; // rien sur l'anneau du giratoire
       const floor = p.h - course.H[ia] < 35; // fond de vallée : ouvert
       let dens = lc === 1 ? (floor ? (ao < 150 ? .07 : .18) : (ao < 150 ? .5 : 1)) : lc === 2 ? (floor ? .05 : .12) : lc === 4 ? .02 : lc === 9 ? .03 : .012;
       if (green && ao < 40) dens *= .15;
@@ -312,7 +313,7 @@ export function buildScene(data, bin, course, renderer) {
     for (let s = s0; s < s1; s += 100) for (const side of [-1, 1]) {
       const sc = Math.max(0, Math.min(course.L, s)); const [ia] = course.idx(sc); if (r() > (course.surf[ia] ? .05 : .14)) continue;
       const len = 30 + r() * 70, off = (course.halfW(ia) + 5 + r() * 3) * side;
-      for (let t = 0; t < len; t += 1.8 + r() * 1.4) { const p = nearAt(s + t, off + (r() - .5)); if (r() < .05) push(r() < .5 ? 0 : 2, p, .55 + r() * .25); else push(7, p, .5 + r() * .4); }
+      for (let t = 0; t < len; t += 1.8 + r() * 1.4) { const p = nearAt(s + t, off + (r() - .5)); if (Math.hypot(p.x - data.ra.x, p.y - data.ra.y) < data.ra.R + 8) continue; if (r() < .05) push(r() < .5 ? 0 : 2, p, .55 + r() * .25); else push(7, p, .5 + r() * .4); }
     }
     const m4 = new THREE.Matrix4(), qn = new THREE.Quaternion(), e = new THREE.Euler(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), cc = new THREE.Color();
     lists.forEach((L, t) => { const cnt = L.length / 8; if (!cnt) return; const im = new THREE.InstancedMesh(GEO[t], treeMat, cnt);

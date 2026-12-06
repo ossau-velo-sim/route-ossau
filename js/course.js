@@ -1,5 +1,9 @@
 // Parcours : aller, tour du giratoire, retour. Toutes les distances en mètres.
 export function makeCourse(data, opts) {
+  // le tracé GPS entre dans l'anneau du giratoire : on le coupe à l'entrée de l'anneau (le tour se fait ensuite sur l'anneau)
+  { const r0 = data.route, ra0 = data.ra, N0 = r0.S.length; let iE = N0 - 1;
+    while (iE > 0 && Math.hypot(r0.X[iE] - ra0.x, r0.Y[iE] - ra0.y) < ra0.R + 2.5) iE--;
+    if (iE < N0 - 1 && !r0.cut) { for (const k of Object.keys(r0)) if (Array.isArray(r0[k]) && r0[k].length === N0) r0[k] = r0[k].slice(0, iE + 1); r0.cut = true; } }
   const r = data.route, S = r.S, X = r.X, Y = r.Y, H = r.H, surf = r.surf;
   const n = S.length, L = S[n - 1];
   // pente lissée (déjà lissée sur 40 m) : dérivée centrée
@@ -11,11 +15,8 @@ export function makeCourse(data, opts) {
   const halfW = i => surf[i] ? 1.5 : 3.4;            // demi-largeur : voie verte 3 m, route 6,8 m
   const lane = i => surf[i] ? 0.75 : 2.05;             // position du cycliste à droite
   const ra = data.ra;
-  const ex = X[n - 1], ey = Y[n - 1];
-  const r0 = Math.hypot(ex - ra.x, ey - ra.y), th0 = Math.atan2(ey - ra.y, ex - ra.x);
   const Rl = ra.R + 1.0;                               // rayon de passage du cycliste
-  const Lr = 2 * Math.PI * Rl;                         // longueur du tour complet
-  const total = 2 * L + Lr;
+  let Lr = 2 * Math.PI * Rl, total = 2 * L + Lr;       // recalculés une fois les trajectoires connues
   function idx(s) { s = Math.max(0, Math.min(L, s)); let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= s) lo = m; else hi = m; } const f = (s - S[lo]) / ((S[hi] - S[lo]) || 1); return [lo, hi, f]; }
   const lerp = (a, b, f) => a + (b - a) * f;
   // trajectoire du cycliste : ligne décalée sur la voie de droite puis lissée (pas d'à-coups aux sommets des virages serrés)
@@ -37,6 +38,11 @@ export function makeCourse(data, opts) {
     const C = new Float64Array(n); for (let i = 1; i < n; i++) C[i] = C[i - 1] + Math.hypot(SX[i] - SX[i - 1], SY[i] - SY[i - 1]);
     return { SX, SY, QX: gsm(QX, 1), QY: gsm(QY, 1), C, k: C[n - 1] / S[n - 1] }; };
   const TR = { 1: trail(1), [-1]: trail(-1) };
+  // tour du giratoire dans le sens inverse des aiguilles d'une montre : de la voie d'entrée (aller) à la voie de sortie (retour)
+  const RG = (() => { const A0 = TR[1], A1 = TR[-1], sx0 = A0.SX[n - 1], sy0 = A0.SY[n - 1], sx1 = A1.SX[n - 1], sy1 = A1.SY[n - 1];
+    const ts = Math.atan2(sy0 - ra.y, sx0 - ra.x), te = Math.atan2(sy1 - ra.y, sx1 - ra.x); let dte = te - ts; while (dte <= Math.PI) dte += 2 * Math.PI; while (dte > 2 * Math.PI) dte -= 2 * Math.PI;
+    return { ts, dte, r0: Math.hypot(sx0 - ra.x, sy0 - ra.y), r1: Math.hypot(sx1 - ra.x, sy1 - ra.y) }; })();
+  Lr = Rl * RG.dte + 6; total = 2 * L + Lr;
   function onRoute(s, side) { // side +1 à droite à l'aller, -1 à droite au retour
     const [a, b, f] = idx(s), T = TR[side];
     // position à vitesse réelle le long de la trajectoire lissée (paramétrée par sa propre longueur)
@@ -51,12 +57,10 @@ export function makeCourse(data, opts) {
     if (d <= L) return { ...onRoute(d, 1), phase: 0 };
     if (d >= L + Lr) return { ...onRoute(2 * L + Lr - d, -1), phase: 2 };
     const u = (d - L) / Lr;                            // 0..1 autour du giratoire, sens inverse des aiguilles
-    const A0 = TR[1], A1 = TR[-1], sx0 = A0.SX[n - 1], sy0 = A0.SY[n - 1], sx1 = A1.SX[n - 1], sy1 = A1.SY[n - 1];
-    const ts = Math.atan2(sy0 - ra.y, sx0 - ra.x), te0 = Math.atan2(sy1 - ra.y, sx1 - ra.x); let dte = te0 - ts; while (dte <= 0) dte += 2 * Math.PI;
-    const th = ts + u * dte;
+    const th = RG.ts + u * RG.dte;
     const blend = Math.min(1, Math.min(u, 1 - u) / 0.12);
     const e = blend * blend * (3 - 2 * blend);
-    const rad = lerp(u < .5 ? Math.hypot(sx0 - ra.x, sy0 - ra.y) : Math.hypot(sx1 - ra.x, sy1 - ra.y), Rl, e);
+    const rad = lerp(u < .5 ? RG.r0 : RG.r1, Rl, e);
     const x = ra.x + Math.cos(th) * rad, y = ra.y + Math.sin(th) * rad;
     return { x, y, h: H[n - 1], grade: 0, hx: -Math.sin(th), hy: Math.cos(th), s: L, phase: 1, surf: 0 };
   }
