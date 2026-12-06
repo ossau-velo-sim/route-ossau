@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { makeCourse } from './course.js?v=6';
-import { buildScene } from './scene.js?v=6';
-import { Trainer, HeartRate } from './devices.js?v=6';
-import { buildFit } from './fitwriter.js?v=6';
+import { makeCourse } from './course.js?v=7';
+import { buildScene } from './scene.js?v=7';
+import { Trainer, HeartRate } from './devices.js?v=7';
+import { buildFit } from './fitwriter.js?v=7';
 
 const $ = id => document.getElementById(id);
 const fr = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -22,8 +22,8 @@ async function fetchProgress(url, onP) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onP(got, len); }
   const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
 }
-const data = await (await fetch('./data/route.json?v=6')).json();
-const bin = await fetchProgress('./data/terrain.bin?v=6', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
+const data = await (await fetch('./data/route.json?v=7')).json();
+const bin = await fetchProgress('./data/terrain.bin?v=7', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
 $('lt').textContent = 'Construction de la vallée…';
 await new Promise(r => setTimeout(r, 30));
 
@@ -35,11 +35,16 @@ const tB = performance.now(); const world = buildScene(data, bin, course, render
 const scene = world.scene;
 const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 70000);
 function resize() {
-  const w = innerWidth, h = innerHeight;
+  const cv = renderer.domElement, w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1280 / w)); // rendu interne d'environ 1280 px de large, comme sur la tablette
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 82 : 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(40)) / (w / h)) * 180 / Math.PI; // paysage : 80° en largeur camera.updateProjectionMatrix(); drawProfile();
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  // paysage : 80° de champ en largeur ; portrait : 82° en hauteur
+  camera.fov = w < h ? 82 : 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(40)) / (w / h)) * 180 / Math.PI;
+  camera.updateProjectionMatrix(); drawProfile();
 }
 addEventListener('resize', resize);
+addEventListener('orientationchange', () => setTimeout(resize, 300));
+if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(renderer.domElement);
 
 // ---------- état de la séance
 const st = { running: false, finished: false, d: 0, v: 0, t0: 0, elapsed: 0, pw: 0, cad: null, hr: null, lastPw: 0, pwHist: [], recs: [], lapT: null, work: 0, hrSec: 0, hrHi: 0, dplus: 0, dminus: 0, lastH: null, sumP: 0, nP: 0, maxP: 0, sumHr: 0, nHr: 0, maxHr: 0, sumCad: 0, nCad: 0, gradeSent: 0, demoW: 0 };

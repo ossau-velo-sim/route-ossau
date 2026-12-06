@@ -12,7 +12,7 @@
 :root{--ink:#eef2ee;--mute:#9fb0aa;--band:rgba(14,20,19,.82);--ok:#5fc48f;--hi:#f0a845;--alert:#ef7b5a;--line:rgba(255,255,255,.12)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#11181a;color:var(--ink);font:16px/1.4 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
-#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;filter:saturate(.86) sepia(.07) contrast(1.02)}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;filter:saturate(.86) sepia(.07) contrast(1.02)}
 #hud{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(to top,rgba(10,14,13,.55),rgba(10,14,13,.38));padding:10px max(16px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));text-shadow:0 1px 3px rgba(0,0,0,.75),0 0 1px rgba(0,0,0,.9)}
 #mpBox{position:fixed;top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));width:min(360px,34vw);background:rgba(10,14,13,.42);border-radius:10px;padding:6px 8px 4px;cursor:pointer;text-shadow:0 1px 2px rgba(0,0,0,.8)}
 #mpBox span{font-size:12px;color:#dfe7e3}
@@ -73,7 +73,7 @@ input[type=range]{width:190px;min-height:44px}
 </div></div>
 
 <div class="ov" id="ovStart" hidden><div class="panel">
-<h1>Route d'Ossau <small style="font-size:14px;color:var(--mute);font-weight:500">version 6</small></h1>
+<h1>Route d'Ossau <small style="font-size:14px;color:var(--mute);font-weight:500">version 7</small></h1>
 <p>Aller-retour jusqu'au giratoire au nord de Louvie-Juzon, 28,5 km. Lancez « Diffuser la fréquence cardiaque » sur la Fēnix, branchez le Justo 2 et fermez les autres applications Bluetooth.</p>
 <div class="row"><button id="cH">Connecter la Fēnix</button><span class="st" id="sH">non connectée</span></div>
 <div class="row"><button id="cJ">Connecter le Justo 2</button><span class="st" id="sJ">non connecté</span></div>
@@ -106,5 +106,5 @@ input[type=range]{width:190px;min-height:44px}
 <div class="row"><button class="pri" id="dl">Télécharger le .fit</button><button id="again">Nouvelle séance</button><button id="resume" hidden>Reprendre</button></div>
 <p class="st" id="dlS"></p>
 </div></div>
-<script type="module" src="./js/main.js?v=6"></script>
+<script type="module" src="./js/main.js?v=7"></script>
 </body></html>
