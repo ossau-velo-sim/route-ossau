@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test Bluetooth</title>
+<style>
+/* VOICE: outil d'atelier, direct
+   IDEA: le banc d'essai avant la sortie
+   PICTURE: deux grandes cartes d'appareil avec leurs valeurs en direct
+   COLOUR and TYPE: blanc, encre ardoise, vert sapin pour « reçu », brique pour les erreurs ; Inter
+   LAYOUT: une colonne, gros boutons, journal en bas */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1513);--ink:light-dark(#18201d,#e6ece9);--mute:light-dark(#5d6964,#9aa8a2);--rule:light-dark(#dfe5e2,#2a3530);--ok:light-dark(#2f6b50,#6fc39a);--bad:light-dark(#b4492f,#e98b70);--card:light-dark(#f4f7f5,#161e1b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:24px 16px 40px}
+h1{font-size:30px;line-height:1.1;margin:0 0 6px}p{margin:0 0 12px;color:var(--mute)}
+#env{padding:12px 14px;border-radius:8px;margin:14px 0;font-weight:500}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+#env.ok{background:color-mix(in srgb,var(--ok) 12%,transparent)}#env.bad{background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:16px;margin:14px 0}
+.card h2{font-size:20px;margin:0 0 4px}.st{font-size:14px;color:var(--mute);margin-bottom:10px}
+button{font:600 16px Inter,system-ui;min-height:48px;padding:0 18px;border-radius:10px;border:1px solid var(--rule);background:var(--ink);color:var(--bg);margin:4px 8px 4px 0;cursor:pointer}
+button.sec{background:transparent;color:var(--ink)}button:disabled{opacity:.4}
+button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.vals{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:10px}
+.v b{display:block;font-size:34px;line-height:1.1;font-variant-numeric:tabular-nums}.v span{font-size:13px;color:var(--mute)}
+#log{font:13px/1.45 ui-monospace,monospace;background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:10px;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head><body><main>
+<h1>Test Bluetooth</h1>
+<p>Ce test vérifie que Chrome peut se connecter au Justo 2 et à la Fēnix depuis cette page. Il faut Chrome sur Android, avec le Bluetooth et la localisation activés.</p>
+<div id="env">Vérification…</div>
+<div class="card"><h2>Elite Justo 2</h2><div class="st" id="jst">Non connecté. Branchez le Justo 2 sur le secteur ; pédalez pour voir la puissance.</div>
+<button id="jb">Connecter le Justo 2</button><button class="sec" id="j5" disabled>Pente 5 %</button><button class="sec" id="j0" disabled>Pente 0 %</button>
+<div class="vals"><div class="v"><b id="pw">–</b><span>puissance (W)</span></div><div class="v"><b id="cd">–</b><span>cadence (tr/min)</span></div><div class="v"><b id="sp">–</b><span>vitesse du Justo (km/h)</span></div><div class="v"><b id="gr">–</b><span>pente envoyée</span></div></div></div>
+<div class="card"><h2>Fēnix 6X Pro</h2><div class="st" id="fst">Non connectée. Lancez « Diffuser la fréquence cardiaque » sur la montre, sans activité.</div>
+<button id="fb">Connecter la Fēnix</button>
+<div class="vals"><div class="v"><b id="hr">–</b><span>fréquence cardiaque (bpm)</span></div></div></div>
+<h2 style="font-size:18px;margin:20px 0 6px">Journal</h2><div id="log"></div>
+<p style="margin-top:10px">Si un bouton affiche une erreur, copiez le journal et envoyez-le à Claude.</p>
+<button class="sec" id="cp">Copier le journal</button>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const L=m=>{const t=new Date().toLocaleTimeString('fr-FR');$('log').textContent+=t+'  '+m+'\n';$('log').scrollTop=1e9};
+const env=$('env');
+const ua=navigator.userAgent;
+L('Navigateur : '+ua);
+L('Contexte sécurisé : '+window.isSecureContext+' ; dans un cadre : '+(window.self!==window.top));
+if(!navigator.bluetooth){env.className='bad';env.textContent=/iPhone|iPad|iPod/.test(ua)?'Web Bluetooth est absent : un iPhone ou un iPad ne le permet pas. Utilisez Chrome sur Android.':'Web Bluetooth est absent de ce navigateur. Utilisez Chrome sur Android (pas Firefox, pas Samsung Internet).';$('jb').disabled=$('fb').disabled=true;L('navigator.bluetooth absent')}
+else{env.className='ok';env.textContent='Web Bluetooth est présent. Appuyez sur un bouton pour vérifier que la page a le droit de l\'utiliser.';
+ (navigator.bluetooth.getAvailability?navigator.bluetooth.getAvailability():Promise.resolve('?')).then(a=>L('Bluetooth de l\'appareil disponible : '+a)).catch(e=>L('getAvailability : '+e.name+' '+e.message))}
+function err(e,st){L('ERREUR '+e.name+' : '+e.message);let msg='Erreur : '+e.name+'. ';
+ if(e.name==='SecurityError')msg+='La page n\'a pas le droit d\'utiliser le Bluetooth ici (cadre protégé ou réglage de Chrome).';
+ else if(e.name==='NotFoundError')msg+='Aucun appareil choisi, ou appareil non trouvé (vérifiez qu\'aucune autre appli n\'y est connectée).';
+ else if(e.name==='NetworkError')msg+='Connexion perdue ou refusée par l\'appareil.';
+ else msg+=e.message;$(st).textContent=msg;$(st).className='st bad'}
+let cp=null,grade=0;
+$('jb').onclick=async()=>{try{L('Recherche du Justo 2 (service FTMS)…');
+ const d=await navigator.bluetooth.requestDevice({filters:[{services:['fitness_machine']}],optionalServices:['cycling_power','device_information']});
+ L('Choisi : '+(d.name||'(sans nom)'));$('jst').textContent='Connexion à '+(d.name||'appareil')+'…';$('jst').className='st';
+ d.addEventListener('gattserverdisconnected',()=>{L('Justo 2 déconnecté');$('jst').textContent='Déconnecté.';$('jst').className='st bad';$('j5').disabled=$('j0').disabled=true});
+ const s=await d.gatt.connect();const f=await s.getPrimaryService('fitness_machine');L('Service FTMS trouvé');
+ const ibd=await f.getCharacteristic('indoor_bike_data');ibd.addEventListener('characteristicvaluechanged',e=>parseIBD(e.target.value));await ibd.startNotifications();L('Données vélo : abonné');
+ try{cp=await f.getCharacteristic('fitness_machine_control_point');cp.addEventListener('characteristicvaluechanged',e=>{const v=new Uint8Array(e.target.value.buffer);L('Réponse du Justo : '+[...v].map(x=>x.toString(16).padStart(2,'0')).join(' ')+(v[0]==0x80?(v[2]==1?' (OK)':' (refusé, code '+v[2]+')'):''))});
+  await cp.startNotifications();await cp.writeValueWithResponse(new Uint8Array([0x00]));L('Demande de contrôle envoyée');$('j5').disabled=$('j0').disabled=false}
+ catch(e){L('Point de contrôle indisponible : '+e.name+' '+e.message)}
+ $('jst').textContent='Connecté à '+(d.name||'appareil')+'. Pédalez pour voir les valeurs.';$('jst').className='st ok'}catch(e){err(e,'jst')}};
+async function setGrade(g){if(!cp)return;try{const b=new DataView(new ArrayBuffer(7));b.setUint8(0,0x11);b.setInt16(1,0,true);b.setInt16(3,Math.round(g*100),true);b.setUint8(5,50);b.setUint8(6,51);
+ await cp.writeValueWithResponse(b.buffer);grade=g;$('gr').textContent=g.toLocaleString('fr-FR')+' %';L('Pente envoyée : '+g+' % (Crr 0,0050, Cw 0,51)')}catch(e){L('Envoi de pente : '+e.name+' '+e.message)}}
+$('j5').onclick=()=>setGrade(5);$('j0').onclick=()=>setGrade(0);
+let first=true;
+function parseIBD(v){const f=v.getUint16(0,true);let o=2;let spd,cad,pwr;
+ if(!(f&1)){spd=v.getUint16(o,true)/100;o+=2}if(f&2)o+=2;if(f&4){cad=v.getUint16(o,true)/2;o+=2}if(f&8)o+=2;if(f&16)o+=3;if(f&32)o+=2;if(f&64){pwr=v.getInt16(o,true);o+=2}
+ if(first){L('Premières données reçues (drapeaux 0x'+f.toString(16)+')');first=false}
+ if(spd!=null)$('sp').textContent=spd.toFixed(1).replace('.',',');if(cad!=null)$('cd').textContent=Math.round(cad);if(pwr!=null)$('pw').textContent=pwr}
+$('fb').onclick=async()=>{try{L('Recherche de la Fēnix (service FC)…');
+ const d=await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}]});L('Choisie : '+(d.name||'(sans nom)'));
+ d.addEventListener('gattserverdisconnected',()=>{L('Fēnix déconnectée');$('fst').textContent='Déconnectée.';$('fst').className='st bad'});
+ const s=await d.gatt.connect();const h=await(await s.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+ h.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value,fl=v.getUint8(0);$('hr').textContent=fl&1?v.getUint16(1,true):v.getUint8(1)});
+ await h.startNotifications();$('fst').textContent='Connectée à '+(d.name||'montre')+'.';$('fst').className='st ok';L('FC : abonné')}catch(e){err(e,'fst')}};
+$('cp').onclick=async()=>{try{await navigator.clipboard.writeText($('log').textContent);$('cp').textContent='Journal copié'}catch(e){$('cp').textContent='Copie refusée : sélectionnez le texte à la main'}};
+}
+</script></body></html>
