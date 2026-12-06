@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { makeCourse } from './course.js?v=4';
-import { buildScene } from './scene.js?v=4';
-import { Trainer, HeartRate } from './devices.js?v=4';
-import { buildFit } from './fitwriter.js?v=4';
+import { makeCourse } from './course.js?v=5';
+import { buildScene } from './scene.js?v=5';
+import { Trainer, HeartRate } from './devices.js?v=5';
+import { buildFit } from './fitwriter.js?v=5';
 
 const $ = id => document.getElementById(id);
 const fr = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -22,8 +22,8 @@ async function fetchProgress(url, onP) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onP(got, len); }
   const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
 }
-const data = await (await fetch('./data/route.json?v=4')).json();
-const bin = await fetchProgress('./data/terrain.bin?v=4', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
+const data = await (await fetch('./data/route.json?v=5')).json();
+const bin = await fetchProgress('./data/terrain.bin?v=5', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
 $('lt').textContent = 'Construction de la vallée…';
 await new Promise(r => setTimeout(r, 30));
 
@@ -214,13 +214,16 @@ function drawMarker() {
 // ---------- caméra à hauteur de cycliste
 const cam = { yaw: null, roll: 0, pitch: 0 };
 function updateCamera(dt) {
-  const p = course.at(st.d), a = course.at(st.d + 6), b = course.at(st.d + 22);
+  // regard court dans l'axe de la voie (6 à 12 m selon la vitesse), presque sans retard ; plongée de 4°
+  const La = Math.max(6, Math.min(12, 6 + st.v * 0.6));
+  const p = course.at(st.d), a = course.at(st.d + La / 2), b = course.at(st.d + La);
   const eye = new THREE.Vector3(p.x, p.h + 1.55, -p.y);
-  const yawT = Math.atan2(-(b.x - p.x), b.y - p.y); // rotation autour de la verticale : la caméra regarde vers -Z
+  const fx = (b.x - p.x) * .4 + p.hx * La * .6, fy = (b.y - p.y) * .4 + p.hy * La * .6;
+  const yawT = Math.atan2(-fx, fy); // rotation autour de la verticale : la caméra regarde vers -Z
   if (cam.yaw == null) cam.yaw = yawT;
   let dy = yawT - cam.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); cam.yaw += dy * Math.min(1, dt * 4);
-  const dist = Math.hypot(b.x - p.x, b.y - p.y) || 1, pitchT = Math.atan2((b.h + 1.3) - (p.h + 1.55), dist);
-  cam.pitch += (pitchT - cam.pitch) * Math.min(1, dt * 3);
+  const dist = Math.hypot(b.x - p.x, b.y - p.y) || 1, pitchT = Math.atan2(b.h - p.h, dist) - 0.07;
+  cam.pitch += (pitchT - cam.pitch) * Math.min(1, dt * 4);
   // inclinaison dans les virages : à partir de la vitesse et du rayon, fortement atténuée
   const h0 = Math.atan2(a.y - p.y, a.x - p.x), h1 = Math.atan2(b.y - a.y, b.x - a.x); let dh = Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0));
   const kappa = dh / (Math.hypot(b.x - p.x, b.y - p.y) / 2 || 1);
