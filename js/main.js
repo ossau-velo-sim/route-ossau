@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { makeCourse } from './course.js';
-import { buildScene } from './scene.js';
-import { Trainer, HeartRate } from './devices.js';
-import { buildFit } from './fitwriter.js';
+import { makeCourse } from './course.js?v=3';
+import { buildScene } from './scene.js?v=3';
+import { Trainer, HeartRate } from './devices.js?v=3';
+import { buildFit } from './fitwriter.js?v=3';
 
 const $ = id => document.getElementById(id);
 const fr = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -22,8 +22,8 @@ async function fetchProgress(url, onP) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onP(got, len); }
   const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
 }
-const data = await (await fetch('./data/route.json')).json();
-const bin = await fetchProgress('./data/terrain.bin', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
+const data = await (await fetch('./data/route.json?v=3')).json();
+const bin = await fetchProgress('./data/terrain.bin?v=3', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
 $('lt').textContent = 'Construction de la vallée…';
 await new Promise(r => setTimeout(r, 30));
 
