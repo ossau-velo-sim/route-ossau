@@ -74,7 +74,7 @@ input[type=range]{width:190px;min-height:44px}
 </div></div>
 
 <div class="ov" id="ovStart" hidden><div class="panel">
-<h1>Route d'Ossau <small style="font-size:14px;color:var(--mute);font-weight:500">version 12</small></h1>
+<h1>Route d'Ossau <small style="font-size:14px;color:var(--mute);font-weight:500">version 10</small></h1>
 <p>Aller-retour jusqu'au giratoire au nord de Louvie-Juzon, 28,5 km. Lancez « Diffuser la fréquence cardiaque » sur la Fēnix, branchez le Justo 2 et fermez les autres applications Bluetooth.</p>
 <div class="row"><button id="cH">Connecter la Fēnix</button><span class="st" id="sH">non connectée</span></div>
 <div class="row"><button id="cJ">Connecter le Justo 2</button><span class="st" id="sJ">non connecté</span></div>
@@ -91,8 +91,6 @@ input[type=range]{width:190px;min-height:44px}
 <label>Vitesse dans le giratoire du demi-tour (km/h)<input type="number" id="raV" step="1" min="8" max="30"></label>
 <label>Inclinaison de la caméra en virage <input type="range" id="tilt" min="0" max="100" step="5"><b id="tiltV"></b></label>
 <label>Seuil cardiaque (bpm)<input type="number" id="thr" step="1" min="100" max="200"></label>
-<label>Qualité automatique de l'image <input type="checkbox" id="autoQ" checked></label>
-<p class="st" id="fpsL">Fluidité : mesure en cours…</p>
 <div class="row"><button class="pri" id="setOk">Fermer</button></div>
 </div></div>
 
@@ -109,5 +107,5 @@ input[type=range]{width:190px;min-height:44px}
 <div class="row"><button class="pri" id="dl">Télécharger le .fit</button><button id="again">Nouvelle séance</button><button id="resume" hidden>Reprendre</button></div>
 <p class="st" id="dlS"></p>
 </div></div>
-<script type="module" src="./js/main.js?v=12"></script>
+<script type="module" src="./js/main.js?v=10"></script>
 </body></html>

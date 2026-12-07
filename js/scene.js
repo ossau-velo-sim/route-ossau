@@ -14,35 +14,16 @@ vec3 s2l(vec3 c){return pow(c,vec3(2.2));}
 export function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const srgb = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 
-// T : textures partagées (image satellite, normales du relief) et cadre couvert ; null = couleurs calculées seules
-function terrainMaterial(detail, T) {
+function terrainMaterial(detail) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = sh => {
-    if (T) Object.assign(sh.uniforms, T.u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
-    const S = T ? `uniform sampler2D uSat,uNrm;uniform vec4 uBox;uniform float uSatK;uniform vec3 uHaze;uniform float uAP;
-      vec2 satUV(){return vec2((vWP.x-uBox.x)/uBox.z,(uBox.y+vWP.z)/uBox.w);}
-      float satW(vec2 t){float e=min(min(t.x,1.-t.x),min(t.y,1.-t.y));return smoothstep(0.,.035,e);}` : '';
-    let f = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;' + NOISE + S).replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;' + NOISE).replace('#include <color_fragment>', `#include <color_fragment>
       vec2 q=vWP.xz;
       float big=fbm(q*0.004), mid=fbm(q*0.03+3.1);
-      ${T ? 'vec2 sUV=satUV(); float sW=satW(sUV); float camD=length(vWP-cameraPosition);' : ''}
-      diffuseColor.rgb*=${T ? 'mix(0.82+0.32*big,1.,sW*.8)' : '0.82+0.32*big'};
-      diffuseColor.rgb*=mix(vec3(1.),vec3(1.06,1.03,0.86),smoothstep(.55,.8,mid)*.6${T ? '*(1.-sW)' : ''});
-      ${T ? `vec4 nt=texture2D(uNrm,sUV); vec3 nW=vec3(nt.r*2.-1.,0.,nt.g*2.-1.); nW.y=sqrt(max(0.,1.-nW.x*nW.x-nW.z*nW.z));
-        { vec3 sc=texture2D(uSat,sUV).rgb; float flt=1.-smoothstep(.03,.2,1.-nW.y); sc=mix(vec3(dot(sc,vec3(.3,.59,.11))),sc,.85+.25*flt)*vec3(1.05,1.,.8)*uSatK;
-        float w=sW*mix(1.,${detail ? '.45' : '.7'},flt)${detail ? '*smoothstep(60.,450.,camD)' : ''};
-        diffuseColor.rgb=mix(diffuseColor.rgb,sc,w); }` : ''}
+      diffuseColor.rgb*=0.82+0.32*big;
+      diffuseColor.rgb*=mix(vec3(1.),vec3(1.06,1.03,0.86),smoothstep(.55,.8,mid)*.6);
       ${detail ? `float fw=length(fwidth(q));float fine=fbm(q*0.6)-.5;diffuseColor.rgb*=1.+fine*0.35*(1.-smoothstep(0.15,1.2,fw));` : ''}`);
-    if (T) {
-      f = f.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-      { float wn=sW${detail ? '*smoothstep(250.,1100.,camD)' : ''}; normal=normalize(mix(normal,normalize((viewMatrix*vec4(nW,0.)).xyz),wn)); }`)
-      .replace('#include <tonemapping_fragment>', `{ float camD2=length(vWP-cameraPosition); float ap=1.-exp(-camD2*uAP);
-        float lum=dot(gl_FragColor.rgb,vec3(.3,.59,.11)); gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(lum),ap*.35);
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,uHaze,ap*.62); }
-      #include <tonemapping_fragment>`);
-    }
-    sh.fragmentShader = f;
   };
   return m;
 }
@@ -103,42 +84,24 @@ export function buildScene(data, bin, course, renderer) {
     return { nxg, nyg, P, K };
   };
   const ground = new THREE.Group(); scene.add(ground);
-  let T = null;
-  if (data.rel && data.satImg && data.nrmImg) { const b = data.rel.sat, aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    const mk = (img, srgbC) => { const t = new THREE.Texture(img); t.flipY = false; t.colorSpace = srgbC ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return t; };
-    T = { u: { uSat: { value: mk(data.satImg, true) }, uNrm: { value: mk(data.nrmImg, false) }, uBox: { value: new THREE.Vector4(b.x0, b.y1, b.w, b.h) },
-      uSatK: { value: 1.6 }, uHaze: { value: new THREE.Color().setRGB(.50, .60, .78) }, uAP: { value: 0.00009 } } }; }
-  const matFar = terrainMaterial(false, T), matNear = terrainMaterial(true, T);
-  // ---------- anneau intermédiaire : relief à 100 m jusqu'à ~25 km (DEM Copernicus)
-  const RG = data.ringG ? data.rel.ring : null, ringH = data.ringG;
-  const inBox = (x, y, x0, y0, w, h, m) => x > x0 + m && x < x0 + w - m && y < y0 - m && y > y0 - h + m;
-  const M = data.mid, midW = (M.w - 1) * M.step, midH = (M.h - 1) * M.step;
-  const bil = (G, x0, y0, st, nx, ny) => (x, y) => { const fi = (x - x0) / st, fj = (y0 - y) / st; const i0 = Math.max(0, Math.min(nx - 2, Math.floor(fi))), j0 = Math.max(0, Math.min(ny - 2, Math.floor(fj))), a = fi - i0, b = fj - j0;
-    return (G[j0 * nx + i0] * (1 - a) + G[j0 * nx + i0 + 1] * a) * (1 - b) + (G[(j0 + 1) * nx + i0] * (1 - a) + G[(j0 + 1) * nx + i0 + 1] * a) * b; };
-  const F = data.far, FN = F.n;
-  const baseH = RG ? bil(ringH, RG.x0, RG.y0, RG.step, RG.w, RG.h) : bil(far, F.x0, F.y0, F.step, FN, FN);
-  // ---------- Pic du Midi d'Ossau : relief fin (40 m) raccordé au relief qui l'entoure
-  if (data.picG) { const g = data.pic, N = g.n, G = data.picG;
+  const matFar = terrainMaterial(false), matNear = terrainMaterial(true);
+  // ---------- Pic du Midi d'Ossau : relief fin (40 m) raccordé à l'anneau lointain
+  if (data.picG) { const g = data.pic, N = g.n, G = data.picG, F = data.far, FN = F.n;
+    const farH = (x, y) => { const fi = (x - F.x0) / F.step, fj = (F.y0 - y) / F.step; const i0 = Math.max(0, Math.min(FN - 2, Math.floor(fi))), j0 = Math.max(0, Math.min(FN - 2, Math.floor(fj))), a = fi - i0, b = fj - j0;
+      return (far[j0 * FN + i0] * (1 - a) + far[j0 * FN + i0 + 1] * a) * (1 - b) + (far[(j0 + 1) * FN + i0] * (1 - a) + far[(j0 + 1) * FN + i0 + 1] * a) * b; };
     const ext = (N - 1) * g.step, band = 900, P = new Float32Array(N * N * 3), K = new Float32Array(N * N * 3), Hh = new Float32Array(N * N);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = g.x0 + i * g.step, y = g.y0 - j * g.step, e = Math.min(i, j, N - 1 - i, N - 1 - j) * g.step, w = Math.min(1, e / band), ws = w * w * (3 - 2 * w);
-      Hh[j * N + i] = baseH(x, y) * (1 - ws) + G[j * N + i] * ws; }
+      Hh[j * N + i] = farH(x, y) * (1 - ws) + G[j * N + i] * ws; }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, x = g.x0 + i * g.step, y = g.y0 - j * g.step, h = Hh[k];
       const hx = Hh[j * N + Math.min(N - 1, i + 1)] - Hh[j * N + Math.max(0, i - 1)], hy = Hh[Math.min(N - 1, j + 1) * N + i] - Hh[Math.max(0, j - 1) * N + i];
       groundColor(tmp, 0, h, Math.hypot(hx, hy) / (2 * g.step), R()); P[k * 3] = x; P[k * 3 + 1] = h + .5; P[k * 3 + 2] = -y; K[k * 3] = tmp.r; K[k * 3 + 1] = tmp.g; K[k * 3 + 2] = tmp.b; }
     gridChunks(N, N, P, K, 50, null, matFar, ground);
-    // le relief qui l'entoure s'enfonce sous le relief fin, hors de la bande de raccord
-    if (RG) { for (let j = 0; j < RG.h; j++) for (let i = 0; i < RG.w; i++) if (inBox(RG.x0 + i * RG.step, RG.y0 - j * RG.step, g.x0, g.y0, ext, ext, band)) ringH[j * RG.w + i] -= 80; }
-    else for (let j = 0; j < FN; j++) for (let i = 0; i < FN; i++) if (inBox(F.x0 + i * F.step, F.y0 - j * F.step, g.x0, g.y0, ext, ext, band)) far[j * FN + i] -= 80;
+    // l'anneau lointain s'enfonce sous le relief fin, hors de la bande de raccord
+    for (let j = 0; j < FN; j++) for (let i = 0; i < FN; i++) { const x = F.x0 + i * F.step, y = F.y0 - j * F.step;
+      if (x > g.x0 + band && x < g.x0 + ext - band && y < g.y0 - band && y > g.y0 - ext + band) far[j * FN + i] -= 80; }
   }
-  if (RG) { const rw = (RG.w - 1) * RG.step, rh = (RG.h - 1) * RG.step;
-    // sous l'anneau moyen (50 m), l'anneau à 100 m passe légèrement dessous ; idem pour le lointain sous l'anneau à 100 m
-    for (let j = 0; j < RG.h; j++) for (let i = 0; i < RG.w; i++) if (inBox(RG.x0 + i * RG.step, RG.y0 - j * RG.step, M.x0, M.y0, midW, midH, 0)) ringH[j * RG.w + i] -= 6;
-    for (let j = 0; j < FN; j++) for (let i = 0; i < FN; i++) if (inBox(F.x0 + i * F.step, F.y0 - j * F.step, RG.x0, RG.y0, rw, rh, 0)) far[j * FN + i] -= 15;
-    const f = regular({ x0: RG.x0, y0: RG.y0, w: RG.w, h: RG.h }, ringH, RG.step, lcmAt);
-    gridChunks(f.nxg, f.nyg, f.P, f.K, 50, (i, j) => inBox(RG.x0 + i * RG.step, RG.y0 - j * RG.step, M.x0, M.y0, midW, midH, 900), matFar, ground); }
-  { const f = regular(data.far, far, data.far.step, () => 0);
-    const sk = RG ? [RG.x0, RG.y0, (RG.w - 1) * RG.step, (RG.h - 1) * RG.step, 1200] : [M.x0, M.y0, midW, midH, 900];
-    gridChunks(f.nxg, f.nyg, f.P, f.K, 40, (i, j) => inBox(F.x0 + i * F.step, F.y0 - j * F.step, ...sk), matFar, ground); }
+  { const f = regular(data.far, far, data.far.step, () => 0); const m = data.mid;
+    gridChunks(f.nxg, f.nyg, f.P, f.K, 40, (i, j) => { const x = data.far.x0 + i * data.far.step, y = data.far.y0 - j * data.far.step; return x > m.x0 + 900 && x < m.x0 + (m.w - 1) * m.step - 900 && y < m.y0 - 900 && y > m.y0 - (m.h - 1) * m.step + 900; }, matFar, ground); }
   { const f = regular(data.mid, mid, data.mid.step, lcmAt); gridChunks(f.nxg, f.nyg, f.P, f.K, 48, null, matFar, ground); }
 
   // ---------- anneau proche (couloir autour de la route)
