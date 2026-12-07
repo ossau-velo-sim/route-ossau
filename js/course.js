@@ -19,6 +19,18 @@ export function makeCourse(data, opts) {
   let Lr = 2 * Math.PI * Rl, total = 2 * L + Lr;       // recalculés une fois les trajectoires connues
   function idx(s) { s = Math.max(0, Math.min(L, s)); let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= s) lo = m; else hi = m; } const f = (s - S[lo]) / ((S[hi] - S[lo]) || 1); return [lo, hi, f]; }
   const lerp = (a, b, f) => a + (b - a) * f;
+  // pente par paliers (validé) : découpage du profil en segments droits (écart max 0,5 m, segments d'au moins 40 m),
+  // pente constante sur chaque palier, arrondie à 0,1 % ; les bosses courtes et raides sont gardées
+  const STEPS = (() => { const PS = [], PH = []; for (let s = 0; s <= L; s += 5) { PS.push(s); PH.push(hAt(s)); } if (PS[PS.length - 1] < L) { PS.push(L); PH.push(H[n - 1]); }
+    const keep = new Set([0, PS.length - 1]), st = [[0, PS.length - 1]];
+    while (st.length) { const [a, b] = st.pop(); let m = -1, e = 0.5;
+      for (let i = a + 1; i < b; i++) { const d = Math.abs(PH[i] - (PH[a] + (PH[b] - PH[a]) * (PS[i] - PS[a]) / (PS[b] - PS[a]))); if (d > e) { e = d; m = i; } }
+      if (m > 0 && PS[m] - PS[a] >= 40 && PS[b] - PS[m] >= 40) { keep.add(m); st.push([a, m], [m, b]); } }
+    const k = [...keep].sort((x, y) => x - y), out = [];
+    for (let i = 1; i < k.length; i++) { const a = k[i - 1], b = k[i]; out.push({ s0: PS[a], s1: PS[b], g: Math.round((PH[b] - PH[a]) / (PS[b] - PS[a]) * 1000) / 10 }); }
+    return out; })();
+  function stepGrade(s) { let lo = 0, hi = STEPS.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (STEPS[m].s1 <= s) lo = m + 1; else hi = m; } return STEPS[lo].g; }
+  function hAt(s) { let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= s) lo = m; else hi = m; } return lerp(H[lo], H[hi], (s - S[lo]) / ((S[hi] - S[lo]) || 1)); }
   // trajectoire du cycliste : ligne décalée sur la voie de droite puis lissée (pas d'à-coups aux sommets des virages serrés)
   const gsm = (A, sig) => { const R = Math.ceil(sig * 3), K = []; for (let k = -R; k <= R; k++) K.push(Math.exp(-k * k / (2 * sig * sig)));
     const O = new Float64Array(n); for (let i = 0; i < n; i++) { let a = 0, w = 0; for (let k = -R; k <= R; k++) { const j = Math.min(n - 1, Math.max(0, i + k)); a += A[j] * K[k + R]; w += K[k + R]; } O[i] = a / w; } return O; };
@@ -50,7 +62,7 @@ export function makeCourse(data, opts) {
     const ft = (lam - T.C[lo]) / ((T.C[hi] - T.C[lo]) || 1);
     const x = lerp(T.SX[lo], T.SX[hi], ft), y = lerp(T.SY[lo], T.SY[hi], ft), h = lerp(H[lo], H[hi], ft), g = lerp(G[lo], G[hi], ft);
     let tx = lerp(T.QX[lo], T.QX[hi], ft), ty = lerp(T.QY[lo], T.QY[hi], ft); const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
-    return { x, y, h, grade: g * side, hx: tx * side, hy: ty * side, s, surf: surf[f < .5 ? a : b] };
+    return { x, y, h, grade: stepGrade(s) * side, gradeRaw: g * side, hx: tx * side, hy: ty * side, s, surf: surf[f < .5 ? a : b] };
   }
   function at(d) {
     d = Math.max(0, Math.min(total, d));
@@ -67,5 +79,5 @@ export function makeCourse(data, opts) {
   // position GPS réelle pour le .fit (approximation équirectangulaire locale)
   const o = data.origin;
   const toLonLat = (x, y) => ({ lon: o.lon + x / o.kx, lat: o.lat + y / o.ky });
-  return { L, Lr, total, at, toLonLat, S, X, Y, H, G, TX, TY, surf, halfW, n, idx };
+  return { L, Lr, total, at, STEPS, toLonLat, S, X, Y, H, G, TX, TY, surf, halfW, n, idx };
 }
