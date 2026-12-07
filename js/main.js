@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { makeCourse } from './course.js?v=12';
-import { buildScene } from './scene.js?v=12';
-import { Trainer, HeartRate } from './devices.js?v=12';
-import { buildFit } from './fitwriter.js?v=12';
+import { makeCourse } from './course.js?v=13';
+import { buildScene } from './scene.js?v=13';
+import { Trainer, HeartRate } from './devices.js?v=13';
+import { buildFit } from './fitwriter.js?v=13';
 
 const $ = id => document.getElementById(id);
 const fr = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -10,7 +10,7 @@ const sg = v => (v > 0.05 ? '+' : v < -0.05 ? '−' : '') + fr(Math.abs(v));
 const msg = (t, ms = 4000) => { const m = $('msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(msg.t); msg.t = setTimeout(() => m.style.display = 'none', ms); };
 
 // ---------- réglages mémorisés sur l'appareil
-const DEF = { kgR: 111.8, kgB: 12, cda: 0.40, raV: 15, tilt: 30, thr: 142 };
+const DEF = { kgR: 111.8, kgB: 12, cda: 0.40, raV: 15, tilt: 30, thr: 142, diff: 100 };
 let cfg = { ...DEF };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('ossau-cfg') || '{}')); } catch (e) {}
 const saveCfg = () => { try { localStorage.setItem('ossau-cfg', JSON.stringify(cfg)); } catch (e) {} };
@@ -22,15 +22,15 @@ async function fetchProgress(url, onP) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onP(got, len); }
   const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
 }
-const data = await (await fetch('./data/route.json?v=12')).json();
-const bin = await fetchProgress('./data/terrain.bin?v=12', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
+const data = await (await fetch('./data/route.json?v=13')).json();
+const bin = await fetchProgress('./data/terrain.bin?v=13', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
 $('lt').textContent = 'Construction de la vallée…';
 await new Promise(r => setTimeout(r, 30));
 
-try { const pj = await (await fetch('./data/pic.json?v=12')).json(); const pb = await (await fetch('./data/pic.bin?v=12')).arrayBuffer(); data.pic = pj; data.picG = new Float32Array(pb); } catch (e) { console.warn('relief du Pic non chargé', e); }
+try { const pj = await (await fetch('./data/pic.json?v=13')).json(); const pb = await (await fetch('./data/pic.bin?v=13')).arrayBuffer(); data.pic = pj; data.picG = new Float32Array(pb); } catch (e) { console.warn('relief du Pic non chargé', e); }
 try {
   const img = u => new Promise((ok, ko) => { const im = new Image(); im.onload = () => ok(im); im.onerror = ko; im.src = u; });
-  const [rel, rb, si, ni] = await Promise.all([fetch('./data/rel.json?v=12').then(r => r.json()), fetch('./data/ring.bin?v=12').then(r => r.arrayBuffer()), img('./data/sat.jpg?v=12'), img('./data/nrm.jpg?v=12')]);
+  const [rel, rb, si, ni] = await Promise.all([fetch('./data/rel.json?v=13').then(r => r.json()), fetch('./data/ring.bin?v=13').then(r => r.arrayBuffer()), img('./data/sat.jpg?v=13'), img('./data/nrm.jpg?v=13')]);
   const u = new Uint16Array(rb), g = new Float32Array(u.length); for (let i = 0; i < u.length; i++) g[i] = u[i] * rel.ring.scale;
   data.rel = rel; data.ringG = g; data.satImg = si; data.nrmImg = ni;
 } catch (e) { console.warn('relief et image satellite non chargés', e); }
@@ -78,10 +78,11 @@ $('cH').onclick = () => connect(hrm, 'sH');
 if (!navigator.bluetooth) $('bt').textContent = 'Ce navigateur n\'a pas Web Bluetooth : utilisez Chrome sur Android. Vous pouvez quand même rouler en démonstration.';
 
 // ---------- réglages
-function openSet() { for (const k of ['kgR', 'kgB', 'cda', 'raV', 'thr']) $(k).value = cfg[k]; $('tilt').value = cfg.tilt; $('tiltV').textContent = cfg.tilt + ' %'; $('ovSet').hidden = false; }
+function openSet() { for (const k of ['kgR', 'kgB', 'cda', 'raV', 'thr']) $(k).value = cfg[k]; $('tilt').value = cfg.tilt; $('tiltV').textContent = cfg.tilt + ' %'; $('diff').value = cfg.diff ?? 100; $('diffV').textContent = (cfg.diff ?? 100) + ' %'; $('ovSet').hidden = false; }
 $('tilt').oninput = () => $('tiltV').textContent = $('tilt').value + ' %';
+$('diff').oninput = () => $('diffV').textContent = $('diff').value + ' %';
 $('bset').onclick = openSet; $('oset').onclick = openSet;
-$('setOk').onclick = () => { for (const k of ['kgR', 'kgB', 'cda', 'raV', 'thr']) { const v = parseFloat($(k).value); if (isFinite(v)) cfg[k] = v; } cfg.tilt = +$('tilt').value; saveCfg(); $('ovSet').hidden = true; };
+$('setOk').onclick = () => { for (const k of ['kgR', 'kgB', 'cda', 'raV', 'thr']) { const v = parseFloat($(k).value); if (isFinite(v)) cfg[k] = v; } cfg.tilt = +$('tilt').value; cfg.diff = +$('diff').value; saveCfg(); $('ovSet').hidden = true; };
 $('bfs').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch (e) { msg('Plein écran refusé par le navigateur.'); } };
 
 // ---------- écran de veille
@@ -173,7 +174,7 @@ let sendBusy = false, lastSim = { g: null, c: null, t: 0 };
 setInterval(async () => {
   if (!st.running || st.paused || !trainer.cp || sendBusy) return;
   const p = course.at(st.d + st.v * 1.0);
-  const target = st.arrived || p.phase === 1 || (st.d > course.L - 5 && st.d < course.L + course.Lr + 5) ? 0 : p.grade;
+  const target = st.arrived || p.phase === 1 || (st.d > course.L - 5 && st.d < course.L + course.Lr + 5) ? 0 : (p.grade > 0 ? p.grade * (cfg.diff ?? 100) / 100 : p.grade);
   const step = Math.max(-1, Math.min(1, target - st.gradeSent));
   st.gradeSent = Math.round((st.gradeSent + step) * 10) / 10;
   // n'envoyer que si la consigne change (paliers), avec un rappel toutes les 15 s
