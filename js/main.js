@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { makeCourse } from './course.js?v=13';
-import { buildScene } from './scene.js?v=13';
-import { Trainer, HeartRate } from './devices.js?v=13';
-import { buildFit } from './fitwriter.js?v=13';
+import { makeCourse } from './course.js?v=14';
+import { buildScene } from './scene.js?v=14';
+import { Trainer, HeartRate } from './devices.js?v=14';
+import { buildFit } from './fitwriter.js?v=14';
 
 const $ = id => document.getElementById(id);
 const fr = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -22,15 +22,15 @@ async function fetchProgress(url, onP) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onP(got, len); }
   const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
 }
-const data = await (await fetch('./data/route.json?v=13')).json();
-const bin = await fetchProgress('./data/terrain.bin?v=13', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
+const data = await (await fetch('./data/route.json?v=14')).json();
+const bin = await fetchProgress('./data/terrain.bin?v=14', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
 $('lt').textContent = 'Construction de la vallée…';
 await new Promise(r => setTimeout(r, 30));
 
-try { const pj = await (await fetch('./data/pic.json?v=13')).json(); const pb = await (await fetch('./data/pic.bin?v=13')).arrayBuffer(); data.pic = pj; data.picG = new Float32Array(pb); } catch (e) { console.warn('relief du Pic non chargé', e); }
+try { const pj = await (await fetch('./data/pic.json?v=14')).json(); const pb = await (await fetch('./data/pic.bin?v=14')).arrayBuffer(); data.pic = pj; data.picG = new Float32Array(pb); } catch (e) { console.warn('relief du Pic non chargé', e); }
 try {
   const img = u => new Promise((ok, ko) => { const im = new Image(); im.onload = () => ok(im); im.onerror = ko; im.src = u; });
-  const [rel, rb, si, ni] = await Promise.all([fetch('./data/rel.json?v=13').then(r => r.json()), fetch('./data/ring.bin?v=13').then(r => r.arrayBuffer()), img('./data/sat.jpg?v=13'), img('./data/nrm.jpg?v=13')]);
+  const [rel, rb, si, ni] = await Promise.all([fetch('./data/rel.json?v=14').then(r => r.json()), fetch('./data/ring.bin?v=14').then(r => r.arrayBuffer()), img('./data/sat.jpg?v=14'), img('./data/nrm.jpg?v=14')]);
   const u = new Uint16Array(rb), g = new Float32Array(u.length); for (let i = 0; i < u.length; i++) g[i] = u[i] * rel.ring.scale;
   data.rel = rel; data.ringG = g; data.satImg = si; data.nrmImg = ni;
 } catch (e) { console.warn('relief et image satellite non chargés', e); }
@@ -108,8 +108,48 @@ function toolState() { const r = !!st.running; $('bgo').hidden = r; $('bpause').
 $('bend').onclick = () => { if (st.running) finish(false); else $('ovStart').hidden = false; };
 $('bpause').onclick = () => { if (!st.running) return; st.paused = !st.paused; $('bpause').textContent = st.paused ? 'Reprendre' : 'Pause'; $('dR').className = st.paused ? 'dot' : 'dot rec'; msg(st.paused ? 'Séance en pause' : 'C\'est reparti', 2000); if (st.paused && trainer.cp) { st.gradeSent = 0; lastSim.t = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); } };
 function stats() {
-  return [['Distance', fr((st.d + st.dx) / 1000, 2) + ' km'], ['Durée', fmtT(st.elapsed)], ['Puissance moyenne', st.nP ? Math.round(st.sumP / st.nP) + ' W' : '–'], ['FC moyenne', st.nHr ? Math.round(st.sumHr / st.nHr) + ' bpm' : '–'], ['Énergie', Math.round(st.work / 1000) + ' kJ'], ['Temps au-dessus de ' + cfg.thr, st.hrSec ? fr(st.hrHi / st.hrSec * 100, 0) + ' %' : '–'], ['D+', Math.round(st.dplus) + ' m']]
+  const kg = cfg.kgR, pm = st.nP ? st.sumP / st.nP : 0;
+  return [['Distance', fr((st.d + st.dx) / 1000, 2) + ' km'], ['Durée', fmtT(st.elapsed)], ['Vitesse moyenne', st.elapsed > 5 ? fr(st.d / st.elapsed * 3.6, 1) + ' km/h' : '–'], ['D+', Math.round(st.dplus) + ' m'],
+    ['Puissance moy.', pm ? Math.round(pm) + ' W' : '–'], ['Puissance maxi', st.maxP ? Math.round(st.maxP) + ' W' : '–'], ['W/kg moyen', pm ? fr(pm / kg, 2) : '–'], ['Énergie', Math.round(st.work / 1000) + ' kJ'],
+    ['FC moyenne', st.nHr ? Math.round(st.sumHr / st.nHr) + ' bpm' : '–'], ['FC maxi', st.maxHr ? Math.round(st.maxHr) + ' bpm' : '–'], ['Temps > ' + cfg.thr, st.hrSec ? fr(st.hrHi / st.hrSec * 100, 0) + ' %' : '–']]
     .map(([a, b]) => '<div><span class="st">' + a + '</span><b>' + b + '</b></div>').join('');
+}
+// bilan par tour : aller, retour (avec le giratoire), récupération
+function lapsHtml() {
+  const R = st.recs; if (!R.length) return '';
+  const cuts = [st.lapT, st.lapT2].filter(Boolean), names = ['Aller', 'Retour', 'Récup.'], L = [];
+  let i0 = 0;
+  for (let k = 0; k <= cuts.length; k++) { let i1 = R.length; if (k < cuts.length) { i1 = R.findIndex(r => r.t >= cuts[k]); if (i1 < 0) i1 = R.length; }
+    const seg = R.slice(i0, i1); if (seg.length > 1) { const P = seg.filter(r => r.power != null), H = seg.filter(r => r.hr != null), dd = seg[seg.length - 1].dist - seg[0].dist, dt = seg.length;
+      L.push([names[k], fmtT(dt), fr(dd / 1000, 2), fr(dd / dt * 3.6, 1), P.length ? Math.round(P.reduce((a, r) => a + r.power, 0) / P.length) : '–', H.length ? Math.round(H.reduce((a, r) => a + r.hr, 0) / H.length) : '–', H.length ? Math.max(...H.map(r => r.hr)) : '–']); }
+    i0 = i1; }
+  if (!L.length) return '';
+  return '<table class="laps"><tr><th>Tour</th><th>Durée</th><th>km</th><th>km/h</th><th>W moy.</th><th>FC moy.</th><th>FC maxi</th></tr>' + L.map(r => '<tr>' + r.map((c, j) => j ? '<td>' + c + '</td>' : '<th>' + c + '</th>').join('') + '</tr>').join('') + '</table>';
+}
+// courbes puissance (moyenne glissante 10 s) et FC le long du parcours, l'une sous l'autre, même axe des km
+function drawEndChart() {
+  const cv = $('endChart'), R = st.recs; if (!cv) return; cv.hidden = R.length < 20; if (cv.hidden) return;
+  const dpr = Math.min(3, devicePixelRatio || 1), W = cv.clientWidth || 600, H = cv.clientHeight || 220; cv.width = W * dpr; cv.height = H * dpr;
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  const css = n => getComputedStyle(document.body).getPropertyValue(n).trim() || '#fff';
+  const ml = 44, mr = 8, gap = 18, ph = (H - 18 - gap) / 2, dMax = Math.max(1, R[R.length - 1].dist), X = d => ml + (W - ml - mr) * d / dMax;
+  const sm = R.map((r, i) => { let s = 0, n = 0; for (let j = Math.max(0, i - 9); j <= i; j++) if (R[j].power != null) { s += R[j].power; n++; } return n ? s / n : null; });
+  const panel = (y0, vals, label, lines, colorOf) => {
+    const v = vals.filter(x => x != null); if (!v.length) { c.fillStyle = css('--mute'); c.font = '12px system-ui'; c.fillText(label + ' : pas de données', ml, y0 + ph / 2); return; }
+    let lo = Math.min(...v, ...lines), hi = Math.max(...v, ...lines); const pad = (hi - lo) * .08 + 1; lo -= pad; hi += pad; const top = y0 + 18, hh = ph - 18, Y = x => top + hh - (x - lo) / (hi - lo) * hh;
+    c.strokeStyle = css('--line'); c.lineWidth = 1; c.fillStyle = css('--mute'); c.font = '11px system-ui'; c.textAlign = 'right';
+    for (const t of [lo + (hi - lo) * .15, lo + (hi - lo) * .85]) { const tv = Math.round(t / 10) * 10; c.beginPath(); c.moveTo(ml, Y(tv)); c.lineTo(W - mr, Y(tv)); c.stroke(); c.fillText(tv, ml - 6, Y(tv) + 4); }
+    c.textAlign = 'left'; c.fillStyle = css('--ink'); c.fillText(label, ml, y0 + 11);
+    for (const l of lines) { c.setLineDash([4, 4]); c.strokeStyle = css('--hi'); c.beginPath(); c.moveTo(ml, Y(l)); c.lineTo(W - mr, Y(l)); c.stroke(); c.setLineDash([]); }
+    c.lineWidth = 2; c.lineJoin = 'round'; let prev = null;
+    vals.forEach((x, i) => { if (x == null) { prev = null; return; } const px = X(R[i].dist), py = Y(x); if (prev) { c.strokeStyle = colorOf(x); c.beginPath(); c.moveTo(prev[0], prev[1]); c.lineTo(px, py); c.stroke(); } prev = [px, py]; });
+  };
+  panel(0, sm, 'Puissance (W, moyenne 10 s)', [], () => css('--ok'));
+  panel(ph + gap, R.map(r => r.hr), 'Fréquence cardiaque (bpm)', [cfg.thr], x => x > cfg.thr ? css('--alert') : css('--ink'));
+  // séparations des tours et axe des km
+  c.fillStyle = css('--mute'); c.font = '11px system-ui'; c.textAlign = 'center';
+  for (const t of [st.lapT, st.lapT2].filter(Boolean)) { const r = R.find(q => q.t >= t); if (!r) continue; c.strokeStyle = css('--line'); c.setLineDash([2, 3]); c.beginPath(); c.moveTo(X(r.dist), 0); c.lineTo(X(r.dist), H - 18); c.stroke(); c.setLineDash([]); }
+  const step = dMax > 20000 ? 5000 : dMax > 6000 ? 2000 : 1000; for (let d = 0; d <= dMax; d += step) c.fillText((d / 1000) + ' km', X(d), H - 4);
 }
 function arrive() {
   if (st.arrived) return; st.arrived = true; st.lapT2 = Date.now(); st.v = Math.min(st.v, 8);
@@ -120,7 +160,7 @@ function finish(done) {
   st.running = false; st.paused = false; st.finished = true; $('dR').className = 'dot'; $('bpause').textContent = 'Pause'; toolState();
   if (trainer.cp) { st.gradeSent = 0; lastSim.t = 0; trainer.setSim(0, 0.0055, 0.5 * rho * cfg.cda); }
   $('endT').textContent = st.arrived ? 'Séance terminée, bravo' : 'Séance arrêtée';
-  $('sum').innerHTML = stats();
+  $('sum').innerHTML = stats(); $('laps').innerHTML = lapsHtml(); $('ovEnd').hidden = false; drawEndChart();
   $('resume').hidden = false; $('ovArr').hidden = true; $('ovEnd').hidden = false; $('dlS').textContent = '';
 }
 $('arrOk').onclick = () => { $('ovArr').hidden = true; };

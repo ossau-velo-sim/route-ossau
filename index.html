@@ -49,8 +49,8 @@ input[type=range]{width:190px;min-height:44px}
 #load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#11181a;z-index:9}
 #bar{width:min(420px,80vw);height:6px;background:#26302c;border-radius:3px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--ok)}
 #msg{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(14,20,19,.85);padding:8px 14px;border-radius:8px;font-size:15px;display:none;max-width:80vw;text-align:center}
-.sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:6px 0 14px;font-variant-numeric:tabular-nums}.sum b{display:block;font-size:22px}
-@media(max-aspect-ratio:1/1){.big{grid-template-columns:repeat(3,minmax(0,1fr))}.big b{font-size:30px}.sm{font-size:14px;gap:2px 14px;flex-wrap:wrap;justify-content:flex-start}#mpBox{width:50vw;top:60px}}
+.sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:6px 0 14px;font-variant-numeric:tabular-nums}.sum b{display:block;font-size:22px}.laps{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px;margin:0 0 10px}.laps th,.laps td{padding:5px 6px;text-align:right;border-bottom:1px solid var(--line)}.laps th:first-child{text-align:left}.laps tr:first-child th{color:var(--mute);font-weight:500;font-size:12px}
+@media(min-aspect-ratio:3/2){.sum{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-aspect-ratio:1/1){.big{grid-template-columns:repeat(3,minmax(0,1fr))}.big b{font-size:30px}.sm{font-size:14px;gap:2px 14px;flex-wrap:wrap;justify-content:flex-start}#mpBox{width:50vw;top:60px}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js"}}</script>
 </head><body>
@@ -74,7 +74,7 @@ input[type=range]{width:190px;min-height:44px}
 </div></div>
 
 <div class="ov" id="ovStart" hidden><div class="panel">
-<h1>Route d'Ossau <small style="font-size:14px;color:var(--mute);font-weight:500">version 13</small></h1>
+<h1>Route d'Ossau <small style="font-size:14px;color:var(--mute);font-weight:500">version 14</small></h1>
 <p>Aller-retour jusqu'au giratoire au nord de Louvie-Juzon, 28,5 km. Lancez « Diffuser la fréquence cardiaque » sur la Fēnix, branchez le Justo 2 et fermez les autres applications Bluetooth.</p>
 <div class="row"><button id="cH">Connecter la Fēnix</button><span class="st" id="sH">non connectée</span></div>
 <div class="row"><button id="cJ">Connecter le Justo 2</button><span class="st" id="sJ">non connecté</span></div>
@@ -106,9 +106,11 @@ input[type=range]{width:190px;min-height:44px}
 <div class="ov" id="ovEnd" hidden><div class="panel">
 <h2 id="endT">Séance terminée</h2>
 <div class="sum" id="sum"></div>
+<div id="laps"></div>
+<canvas id="endChart" style="width:100%;height:250px;display:block;margin:4px 0 12px" aria-label="Puissance et fréquence cardiaque le long du parcours"></canvas>
 <p>Téléchargez le .fit, puis importez-le dans Garmin Connect et dans l'appli vélo.</p>
 <div class="row"><button class="pri" id="dl">Télécharger le .fit</button><button id="again">Nouvelle séance</button><button id="resume" hidden>Reprendre</button></div>
 <p class="st" id="dlS"></p>
 </div></div>
-<script type="module" src="./js/main.js?v=13"></script>
+<script type="module" src="./js/main.js?v=14"></script>
 </body></html>
