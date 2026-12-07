@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { makeCourse } from './course.js?v=14';
-import { buildScene } from './scene.js?v=14';
-import { Trainer, HeartRate } from './devices.js?v=14';
-import { buildFit } from './fitwriter.js?v=14';
+import { makeCourse } from './course.js?v=15';
+import { buildScene } from './scene.js?v=15';
+import { Trainer, HeartRate } from './devices.js?v=15';
+import { buildFit } from './fitwriter.js?v=15';
 
 const $ = id => document.getElementById(id);
 const fr = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -22,15 +22,15 @@ async function fetchProgress(url, onP) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onP(got, len); }
   const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
 }
-const data = await (await fetch('./data/route.json?v=14')).json();
-const bin = await fetchProgress('./data/terrain.bin?v=14', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
+const data = await (await fetch('./data/route.json?v=15')).json();
+const bin = await fetchProgress('./data/terrain.bin?v=15', (g, l) => { $('lt').textContent = 'Chargement du terrain… ' + fr(g / 1e6, 1) + (l ? ' / ' + fr(l / 1e6, 1) : '') + ' Mo'; if (l) $('bar').firstChild.style.width = (g / l * 100) + '%'; });
 $('lt').textContent = 'Construction de la vallée…';
 await new Promise(r => setTimeout(r, 30));
 
-try { const pj = await (await fetch('./data/pic.json?v=14')).json(); const pb = await (await fetch('./data/pic.bin?v=14')).arrayBuffer(); data.pic = pj; data.picG = new Float32Array(pb); } catch (e) { console.warn('relief du Pic non chargé', e); }
+try { const pj = await (await fetch('./data/pic.json?v=15')).json(); const pb = await (await fetch('./data/pic.bin?v=15')).arrayBuffer(); data.pic = pj; data.picG = new Float32Array(pb); } catch (e) { console.warn('relief du Pic non chargé', e); }
 try {
   const img = u => new Promise((ok, ko) => { const im = new Image(); im.onload = () => ok(im); im.onerror = ko; im.src = u; });
-  const [rel, rb, si, ni] = await Promise.all([fetch('./data/rel.json?v=14').then(r => r.json()), fetch('./data/ring.bin?v=14').then(r => r.arrayBuffer()), img('./data/sat.jpg?v=14'), img('./data/nrm.jpg?v=14')]);
+  const [rel, rb, si, ni] = await Promise.all([fetch('./data/rel.json?v=15').then(r => r.json()), fetch('./data/ring.bin?v=15').then(r => r.arrayBuffer()), img('./data/sat.jpg?v=15'), img('./data/nrm.jpg?v=15')]);
   const u = new Uint16Array(rb), g = new Float32Array(u.length); for (let i = 0; i < u.length; i++) g[i] = u[i] * rel.ring.scale;
   data.rel = rel; data.ringG = g; data.satImg = si; data.nrmImg = ni;
 } catch (e) { console.warn('relief et image satellite non chargés', e); }
@@ -94,7 +94,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function startRide() {
   st.demoW = Math.max(0, parseFloat($('demoW').value) || 0);
   if (!trainer.cp && !st.demoW) { $('ovStart').hidden = false; $('bt').textContent = 'Connectez le Justo 2, ou indiquez une puissance de démonstration.'; return; }
-  Object.assign(st, { running: true, paused: false, finished: false, arrived: false, dx: 0, lapT2: null, d: 0, v: 0, t0: Date.now(), elapsed: 0, recs: [], lapT: null, work: 0, hrSec: 0, hrHi: 0, dplus: 0, dminus: 0, lastH: null, sumP: 0, nP: 0, maxP: 0, sumHr: 0, nHr: 0, maxHr: 0, sumCad: 0, nCad: 0, gradeSent: course.at(0).grade });
+  Object.assign(st, { w20: 0, best20: 0, running: true, paused: false, finished: false, arrived: false, dx: 0, lapT2: null, d: 0, v: 0, t0: Date.now(), elapsed: 0, recs: [], lapT: null, work: 0, hrSec: 0, hrHi: 0, dplus: 0, dminus: 0, lastH: null, sumP: 0, nP: 0, maxP: 0, sumHr: 0, nHr: 0, maxHr: 0, sumCad: 0, nCad: 0, gradeSent: course.at(0).grade });
   $('ovStart').hidden = true; $('dR').className = 'dot rec'; keepAwake();
   try { localStorage.removeItem('ossau-run'); } catch (e) {}
   toolState();
@@ -110,7 +110,7 @@ $('bpause').onclick = () => { if (!st.running) return; st.paused = !st.paused; $
 function stats() {
   const kg = cfg.kgR, pm = st.nP ? st.sumP / st.nP : 0;
   return [['Distance', fr((st.d + st.dx) / 1000, 2) + ' km'], ['Durée', fmtT(st.elapsed)], ['Vitesse moyenne', st.elapsed > 5 ? fr(st.d / st.elapsed * 3.6, 1) + ' km/h' : '–'], ['D+', Math.round(st.dplus) + ' m'],
-    ['Puissance moy.', pm ? Math.round(pm) + ' W' : '–'], ['Puissance maxi', st.maxP ? Math.round(st.maxP) + ' W' : '–'], ['W/kg moyen', pm ? fr(pm / kg, 2) : '–'], ['Énergie', Math.round(st.work / 1000) + ' kJ'],
+    ['Puissance moy.', pm ? Math.round(pm) + ' W' : '–'], ['Max. 20 min', st.best20 ? Math.round(st.best20) + ' W' : '–'], ['Puissance maxi', st.maxP ? Math.round(st.maxP) + ' W' : '–'], ['W/kg moyen', pm ? fr(pm / kg, 2) : '–'], ['Énergie', Math.round(st.work / 1000) + ' kJ'],
     ['FC moyenne', st.nHr ? Math.round(st.sumHr / st.nHr) + ' bpm' : '–'], ['FC maxi', st.maxHr ? Math.round(st.maxHr) + ' bpm' : '–'], ['Temps > ' + cfg.thr, st.hrSec ? fr(st.hrHi / st.hrSec * 100, 0) + ' %' : '–']]
     .map(([a, b]) => '<div><span class="st">' + a + '</span><b>' + b + '</b></div>').join('');
 }
@@ -232,6 +232,9 @@ function record(now) {
   const r = { t: Date.now(), dist: st.d + st.dx, speed: st.v, alt: p.h, lat: ll.lat, lon: ll.lon, power: P, cad: st.cad != null && now - st.lastPw < 4000 ? st.cad : (st.demoW ? 85 : null), hr: hrOk ? st.hr : null, grade: Math.round(p.grade * 100) / 100 };
   st.recs.push(r);
   st.sumP += P; st.nP++; st.maxP = Math.max(st.maxP, P);
+  // meilleure puissance moyenne sur 20 min glissantes (1 enregistrement par seconde)
+  st.w20 = (st.w20 || 0) + P; const nR = st.recs.length; if (nR > 1200) st.w20 -= st.recs[nR - 1201].power || 0;
+  if (nR >= 1200) st.best20 = Math.max(st.best20 || 0, st.w20 / 1200);
   if (r.hr != null) { st.sumHr += r.hr; st.nHr++; st.maxHr = Math.max(st.maxHr, r.hr); st.hrSec++; if (r.hr > cfg.thr) st.hrHi++; }
   if (st.lastH != null) { const dh = p.h - st.lastH; if (dh > 0) st.dplus += dh; else st.dminus -= dh; } st.lastH = p.h;
   if (st.recs.length % 15 === 0) { try { localStorage.setItem('ossau-run', JSON.stringify({ t0: st.t0, lapT: st.lapT, lapT2: st.lapT2, recs: st.recs })); } catch (e) {} }
@@ -254,6 +257,7 @@ function hud(now) {
   $('avgp').textContent = st.nP ? Math.round(st.sumP / st.nP) + ' W' : '–';
   $('wkg').textContent = fr(P3 / cfg.kgR, 2);
   $('spd').textContent = fr(st.v * 3.6, 1) + ' km/h';
+  $('b20').textContent = st.best20 ? Math.round(st.best20) + ' W' : '–';
   $('vavg').textContent = st.elapsed > 5 ? fr(st.d / st.elapsed * 3.6, 1) + ' km/h' : '–';
   $('dp').textContent = Math.round(st.dplus) + ' m';
   drawMarker();

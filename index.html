@@ -22,7 +22,7 @@ html,body{margin:0;height:100%;background:#11181a;color:var(--ink);font:16px/1.4
 .big b{font-weight:650;font-size:clamp(28px,4.1vw,56px);line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.01em;color:#fff}
 .big b small{font-size:.42em;font-weight:500;color:#dfe7e3;margin-left:3px}
 .big span{font-size:clamp(12px,1.5vw,18px);color:#dfe7e3;margin-top:3px;white-space:nowrap}.sm span{color:#dfe7e3}
-.sm{display:flex;flex-wrap:nowrap;white-space:nowrap;overflow:hidden;justify-content:space-between;gap:0 10px;padding:6px 0 2px;margin-top:8px;border-top:1px solid rgba(255,255,255,.18);font-size:clamp(14px,2vw,24px);font-variant-numeric:tabular-nums}
+.sm{display:flex;flex-wrap:nowrap;white-space:nowrap;overflow:hidden;justify-content:space-between;gap:0 8px;padding:6px 0 2px;margin-top:8px;border-top:1px solid rgba(255,255,255,.18);font-size:clamp(13px,1.85vw,24px);font-variant-numeric:tabular-nums}
 .sm b{font-weight:600;margin-left:4px;white-space:nowrap;color:#fff}
 #hr.low{color:#7fe0aa}#hr.high{color:#ffb54d}
 #p142.warn{color:#ffb54d}#p142.over{color:#ff8a66}
@@ -69,12 +69,12 @@ input[type=range]{width:190px;min-height:44px}
 <div><b id="time">0:00:00</b><span>durée</span></div>
 </div>
 <div class="sm">
-<span>moy.<b id="avgp">–</b></span><span>W/kg<b id="wkg">–</b></span><span>vitesse<b id="spd">–</b></span><span>v moy.<b id="vavg">–</b></span><span>D+<b id="dp">–</b></span>
+<span>moy.<b id="avgp">–</b></span><span>20 min<b id="b20">–</b></span><span>W/kg<b id="wkg">–</b></span><span>vitesse<b id="spd">–</b></span><span>v moy.<b id="vavg">–</b></span><span>D+<b id="dp">–</b></span>
 <span><i class="dot" id="dJ"></i>HT<i class="dot" id="dH"></i>FC<i class="dot" id="dR"></i>.fit</span>
 </div></div>
 
 <div class="ov" id="ovStart" hidden><div class="panel">
-<h1>Route d'Ossau <small style="font-size:14px;color:var(--mute);font-weight:500">version 14</small></h1>
+<h1>Route d'Ossau <small style="font-size:14px;color:var(--mute);font-weight:500">version 15</small></h1>
 <p>Aller-retour jusqu'au giratoire au nord de Louvie-Juzon, 28,5 km. Lancez « Diffuser la fréquence cardiaque » sur la Fēnix, branchez le Justo 2 et fermez les autres applications Bluetooth.</p>
 <div class="row"><button id="cH">Connecter la Fēnix</button><span class="st" id="sH">non connectée</span></div>
 <div class="row"><button id="cJ">Connecter le Justo 2</button><span class="st" id="sJ">non connecté</span></div>
@@ -112,5 +112,5 @@ input[type=range]{width:190px;min-height:44px}
 <div class="row"><button class="pri" id="dl">Télécharger le .fit</button><button id="again">Nouvelle séance</button><button id="resume" hidden>Reprendre</button></div>
 <p class="st" id="dlS"></p>
 </div></div>
-<script type="module" src="./js/main.js?v=14"></script>
+<script type="module" src="./js/main.js?v=15"></script>
 </body></html>
